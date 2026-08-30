@@ -83,6 +83,38 @@ def primary_ip(latest):
     return v6
 
 
+def collapse_duplicates(db):
+    """Merge server records that refer to the same machine, keeping the most
+    recently seen and deleting the rest (with their telemetry). Grouped by
+    machine_id when present, else by (tenant, hostname, primary ip). Returns the
+    number of duplicate records removed."""
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    proj = {
+        "server_id": 1, "tenant_id": 1, "machine_id": 1, "hostname": 1,
+        "last_seen": 1, "latest.net_interfaces": 1,
+    }
+    groups = {}
+    for s in db.servers.find({}, proj):
+        tid = s.get("tenant_id")
+        mid = s.get("machine_id")
+        if mid:
+            key = ("mid", tid, mid)
+        else:
+            key = ("hn", tid, s.get("hostname"), primary_ip(s.get("latest")))
+        groups.setdefault(key, []).append(s)
+
+    removed = 0
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda x: as_aware(x.get("last_seen")) or epoch, reverse=True)
+        for dup in group[1:]:
+            db.servers.delete_one({"_id": dup["_id"]})
+            db.telemetry.delete_many({"server_id": dup["server_id"]})
+            removed += 1
+    return removed
+
+
 def human_uptime(seconds):
     if not seconds:
         return "-"

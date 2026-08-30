@@ -10,6 +10,17 @@ from flask import Flask
 
 from .config import Config
 from .db import init_db, get_db, get_settings
+from .util import collapse_duplicates
+
+
+def _dedup_worker():
+    """Periodically collapse duplicate node records (self-healing)."""
+    while True:
+        try:
+            collapse_duplicates(get_db())
+        except Exception:
+            pass
+        time.sleep(600)
 
 
 def _retention_worker():
@@ -84,5 +95,8 @@ def create_app():
 
     usage = threading.Thread(target=_usage_worker, daemon=True)
     usage.start()
+
+    dedup = threading.Thread(target=_dedup_worker, daemon=True)
+    dedup.start()
 
     return app
