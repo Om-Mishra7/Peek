@@ -24,6 +24,17 @@ function kvRows(pairs) {
 
 function tsMs(iso) { return new Date(iso).getTime(); }
 
+// Integrate a per-second rate series over time to get a total (bytes).
+// Skips large gaps (node offline) so they don't inflate the total.
+function integrate(hist, key) {
+  let total = 0;
+  for (let i = 1; i < hist.length; i++) {
+    const dt = (tsMs(hist[i].ts) - tsMs(hist[i - 1].ts)) / 1000;
+    if (dt > 0 && dt < 3600) total += (hist[i][key] || 0) * dt;
+  }
+  return total;
+}
+
 const GREEN = '#34d399', RED = '#ff4d4f', BLUE = '#3b82f6', AMBER = '#f5a623';
 
 function procTable(procs) {
@@ -93,6 +104,14 @@ function render(data) {
   document.getElementById('net-cur').textContent = humanBytes(l.net_recv_rate) + '/s in  ' + humanBytes(l.net_sent_rate) + '/s out';
   document.getElementById('diskio-cur').textContent = humanBytes(l.disk_read_rate) + '/s r  ' + humanBytes(l.disk_write_rate) + '/s w';
   document.getElementById('load-cur').textContent = (l.load || []).map(x => x.toFixed(2)).join('  ');
+
+  // Total transferred over the selected range (integrate the rates over time).
+  const totIn = integrate(hist, 'net_recv_rate'), totOut = integrate(hist, 'net_sent_rate');
+  const totR = integrate(hist, 'disk_read_rate'), totW = integrate(hist, 'disk_write_rate');
+  document.getElementById('net-total').textContent =
+    'total this range: ' + humanBytes(totIn) + ' in  /  ' + humanBytes(totOut) + ' out';
+  document.getElementById('diskio-total').textContent =
+    'total this range: ' + humanBytes(totR) + ' read  /  ' + humanBytes(totW) + ' written';
 
   // Hardware.
   document.getElementById('hw').innerHTML = kvRows([

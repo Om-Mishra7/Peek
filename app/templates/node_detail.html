@@ -30,11 +30,13 @@
     <div class="chart-head"><span class="c-title">network throughput<span class="info" title="Bytes per second in and out across all network interfaces. Green is received (in), blue is sent (out).">i</span></span><span class="c-cur" id="net-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="net-chart"></canvas></div>
     <div class="hint">green: received &middot; blue: sent</div>
+    <div class="hint" id="net-total" style="color:var(--fg);"></div>
   </div>
   <div class="card">
     <div class="chart-head"><span class="c-title">disk i/o<span class="info" title="Bytes per second read from and written to disk. Green is read, blue is write. Spikes indicate heavy disk activity.">i</span></span><span class="c-cur" id="diskio-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="diskio-chart"></canvas></div>
     <div class="hint">green: read &middot; blue: write</div>
+    <div class="hint" id="diskio-total" style="color:var(--fg);"></div>
   </div>
 </div>
 <div class="grid-2">
