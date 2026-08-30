@@ -1,4 +1,5 @@
 """Agent-facing API: registration, telemetry ingestion, installer delivery."""
+import hashlib
 import os
 
 from flask import Blueprint, request, jsonify, Response, current_app
@@ -57,21 +58,28 @@ def register():
     mid = static_info.get("machine_id")
     ts = now_utc()
 
-    # Deduplicate: a re-install on the same machine (same machine-id, or same
-    # hostname as a fallback) reuses the existing node instead of creating a
-    # duplicate. The agent adopts the existing identity.
-    dedup = {"machine_id": mid} if mid else {"hostname": hostname}
-    existing = db.servers.find_one(dedup)
-    if existing:
+    # Deduplicate: a re-install on the same machine reuses the existing node.
+    # Match by machine-id (preferred) OR hostname so that older records created
+    # before machine-id existed are also collapsed rather than duplicated.
+    or_terms = [{"hostname": hostname}]
+    if mid:
+        or_terms.insert(0, {"machine_id": mid})
+    matches = list(db.servers.find({"$or": or_terms}).sort("last_seen", -1))
+    if matches:
+        keep = matches[0]
+        # Collapse any other duplicates into the one we keep.
+        for dup in matches[1:]:
+            db.servers.delete_one({"_id": dup["_id"]})
+            db.telemetry.delete_many({"server_id": dup["server_id"]})
         db.servers.update_one(
-            {"_id": existing["_id"]},
+            {"_id": keep["_id"]},
             {"$set": {"last_seen": ts, "token": token, "static_info": static_info,
                       "hostname": hostname, "machine_id": mid}},
         )
         interval = int(get_settings().get("interval", Config.DEFAULT_INTERVAL))
         return jsonify({
-            "server_id": existing["server_id"],
-            "agent_key": existing["agent_key"],
+            "server_id": keep["server_id"],
+            "agent_key": keep["agent_key"],
             "interval": interval,
         })
 
@@ -152,11 +160,37 @@ def telemetry():
     return jsonify({"ok": True, "interval": interval})
 
 
+_AGENT_MD5 = None
+
+
+def _agent_md5():
+    """md5 of the exact bytes we serve (text decoded then utf-8 encoded), so the
+    agent's freshly written file hashes identically and cannot update-loop."""
+    global _AGENT_MD5
+    if _AGENT_MD5 is None:
+        with open(os.path.abspath(AGENT_PATH), "r", encoding="utf-8") as fh:
+            _AGENT_MD5 = hashlib.md5(fh.read().encode("utf-8")).hexdigest()
+    return _AGENT_MD5
+
+
 @api_bp.route("/agent/peek_agent.py", methods=["GET"])
 def serve_agent():
     with open(os.path.abspath(AGENT_PATH), "r", encoding="utf-8") as fh:
         source = fh.read()
-    return Response(source, mimetype="text/x-python")
+    resp = Response(source, mimetype="text/x-python")
+    # Heavily cacheable: the agent only changes on deploy. Safe to cache at any
+    # CDN/proxy in front of Peek, which matters when many agents poll.
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    resp.headers["ETag"] = _agent_md5()
+    return resp
+
+
+@api_bp.route("/agent/version", methods=["GET"])
+def agent_version():
+    """Cheap, cacheable endpoint returning the agent md5 for self-update checks."""
+    resp = Response(_agent_md5(), mimetype="text/plain")
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    return resp
 
 
 @api_bp.route("/install.sh", methods=["GET"])

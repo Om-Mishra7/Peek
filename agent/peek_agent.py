@@ -14,6 +14,7 @@ throughput, interface names/addresses, process names and resource usage, uptime 
 hardware facts. It never reads process command-line arguments, environment variables,
 file contents or any credential, so secrets are never captured or transmitted.
 """
+import hashlib
 import json
 import os
 import platform
@@ -58,6 +59,35 @@ def http_post(url, payload, headers=None):
         req.add_header(k, v)
     with urllib.request.urlopen(req, timeout=20) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def http_get(url):
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read().decode("utf-8")
+
+
+def self_update(cfg):
+    """Poll the server for the current agent md5; if it differs, download the
+    new agent and reload in place. The version endpoint is tiny and heavily
+    cached, so this is cheap even across very large fleets."""
+    base = cfg["base_url"].rstrip("/")
+    remote = http_get(base + "/agent/version").strip()
+    if not remote or len(remote) != 32:
+        return
+    path = os.path.abspath(__file__)
+    with open(path, "rb") as fh:
+        local = hashlib.md5(fh.read()).hexdigest()
+    if remote == local:
+        return
+    log("new agent version detected; updating")
+    source = http_get(base + "/agent/peek_agent.py")
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(source)
+    os.replace(tmp, path)
+    log("agent updated to " + remote[:8] + "; reloading")
+    os.execv(sys.executable, [sys.executable, path])
 
 
 def cpu_model():
@@ -327,6 +357,11 @@ def main():
     static = collect_static()
     static_counter = 0
 
+    auto_update = bool(cfg.get("auto_update", True))
+    # Check for a new agent build roughly hourly (never on the first cycle, so a
+    # reload cannot turn into a tight loop).
+    update_every = max(1, round(3600 / max(interval, 1)))
+
     log("reporting to " + base + " every " + str(interval) + "s")
     while True:
         start = time.time()
@@ -336,6 +371,11 @@ def main():
             if static_counter % 60 == 0:
                 payload["static_info"] = static
             static_counter += 1
+            if auto_update and static_counter % update_every == 0:
+                try:
+                    self_update(cfg)
+                except Exception as e:
+                    log("update check failed: " + str(e))
             result = http_post(base, payload, headers)
             new_interval = int(result.get("interval", interval))
             if new_interval != interval:

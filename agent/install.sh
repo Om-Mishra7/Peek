@@ -3,7 +3,12 @@
 # Peek agent installer.
 #
 # Usage:
-#   curl -sSL https://your-domain/install.sh | sudo bash -s -- --token <TOKEN> [--name <NAME>] [--url <BASE_URL>]
+#   curl -sSL https://your-domain/install.sh | sudo bash -s -- --token <TOKEN> \
+#        [--name <NAME>] [--url <BASE_URL>] [--force] [--no-auto-update]
+#
+# The agent self-updates by default: it periodically checks a cached version
+# endpoint and, if the agent changed on the server, downloads and reloads it.
+# Pass --no-auto-update to disable this.
 #
 # The hosted domain is baked in when this script is served by your Peek instance.
 # Linux only.
@@ -15,6 +20,7 @@ BASE_URL="__PEEK_BASE_URL__"
 TOKEN=""
 NAME=""
 FORCE=0
+AUTO_UPDATE=1
 
 INSTALL_DIR="/opt/peek"
 CONFIG_DIR="/etc/peek"
@@ -31,6 +37,8 @@ while [ $# -gt 0 ]; do
     --name)  NAME="${2:-}"; shift 2 ;;
     --url)   BASE_URL="${2:-}"; shift 2 ;;
     --force) FORCE=1; shift ;;
+    --auto-update) AUTO_UPDATE=1; shift ;;
+    --no-auto-update) AUTO_UPDATE=0; shift ;;
     *) err "unknown argument: $1" ;;
   esac
 done
@@ -101,30 +109,32 @@ chmod 0755 "${INSTALL_DIR}/peek_agent.py"
 # installer does not create a duplicate node (use --force to re-register).
 if [ "$FORCE" = "0" ] && [ -f "$CONFIG_FILE" ] && grep -q '"server_id": *"[0-9a-fA-F]' "$CONFIG_FILE" 2>/dev/null; then
   info "existing Peek identity found at ${CONFIG_FILE}; keeping it (pass --force to re-register)"
-  # Refresh the base_url in case the deployment moved.
-  python3 - "$CONFIG_FILE" "$BASE_URL" <<'PYEOF'
+  # Refresh the base_url and auto-update preference in case they changed.
+  python3 - "$CONFIG_FILE" "$BASE_URL" "$AUTO_UPDATE" <<'PYEOF'
 import json, sys
-path, base_url = sys.argv[1:3]
+path, base_url, auto = sys.argv[1:4]
 try:
     with open(path) as fh:
         cfg = json.load(fh)
 except Exception:
     cfg = {}
 cfg["base_url"] = base_url
+cfg["auto_update"] = auto == "1"
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(cfg, fh, indent=2)
 PYEOF
 else
   info "writing config to ${CONFIG_FILE}"
-  python3 - "$CONFIG_FILE" "$BASE_URL" "$TOKEN" "$NAME" <<'PYEOF'
+  python3 - "$CONFIG_FILE" "$BASE_URL" "$TOKEN" "$NAME" "$AUTO_UPDATE" <<'PYEOF'
 import json, sys
-path, base_url, token, name = sys.argv[1:5]
+path, base_url, token, name, auto = sys.argv[1:6]
 cfg = {
     "base_url": base_url,
     "token": token,
     "name": name,
     "server_id": None,
     "agent_key": None,
+    "auto_update": auto == "1",
 }
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(cfg, fh, indent=2)
