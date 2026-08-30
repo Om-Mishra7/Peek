@@ -5,34 +5,30 @@ clean, black CLI-themed dashboard for every Linux server you own, with thorough
 telemetry (CPU, memory, disk, network, processes, temperatures, uptime and hardware
 information), historical graphs, real-time updates and a single-command agent installer.
 
-Peek is intentionally simple to run: one `docker compose up` brings up the web service
-and its MongoDB database. Servers are added with a one-time or reusable install token,
-and each server is monitored by a small Python agent that reports back to your Peek
-instance over HTTPS/HTTP.
+There are two ways to use Peek: the free hosted service (nothing to run), or self-hosted
+with one `docker compose up`. In both cases, servers are added with a one-time or
+reusable install token, and each server is monitored by a small Python agent that reports
+back over HTTPS/HTTP.
 
 ---
 
-## Features
+## Use the hosted version (easiest)
 
-- One-command agent install: `curl -sSL https://your-domain/install.sh | sudo bash -s -- --token <TOKEN>`
-- Auto-configuring installer: the served script already knows its own hosted domain.
-- Install tokens: one-time single-use, or reusable with a device cap and/or an expiry in days.
-- Custom device names via an install flag (`--name`).
-- Thorough telemetry: CPU (overall and per-core), load average, memory, swap, disks and
-  disk usage, network interfaces and throughput, running processes, temperature sensors,
-  uptime and static hardware information.
-- Fleet dashboard: total nodes, online nodes, aggregate vCPU, memory and disk capacity,
-  and aggregate live utilisation.
-- Per-node detail view with real-time graphs and historical data.
-- Warning state when a node exceeds 95% CPU or memory.
-- Configurable data retention (how many days of history to keep) directly from the UI.
-- Minimalist, modern, black CLI theme. No emojis. No clutter. Details tucked behind toggles.
-- Linux servers only (the agent targets Linux).
+The simplest way to use Peek is **Peek Cloud**, the free hosted service:
 
-## Quick start
+**https://peek.om-mishra.com**
+
+Sign in with GitHub, create a token, and run the one-line installer on your servers.
+There is nothing to deploy or maintain, it is free with unlimited servers, and you get
+the same dashboard described below. Peek Cloud is itself open source and lives in its own
+repository.
+
+## Self-host Peek
+
+Prefer to run it yourself? One command brings up the web service and its MongoDB database.
 
 ```bash
-git clone <this-repo> peek
+git clone https://github.com/Om-Mishra7/Peek peek
 cd peek
 cp .env.example .env
 # edit .env and set PEEK_SECRET_KEY and (recommended) PEEK_ADMIN_PASSWORD
@@ -63,6 +59,23 @@ command shown next to it. Run that command on any Linux server you want to monit
 
 The `--name` flag is optional; if omitted the server's hostname is used.
 
+## Features
+
+- One-command agent install: `curl -sSL https://your-domain/install.sh | sudo bash -s -- --token <TOKEN>`
+- Auto-configuring installer: the served script already knows its own hosted domain.
+- Install tokens: one-time single-use, or reusable with a device cap and/or an expiry in days.
+- Custom device names via an install flag (`--name`).
+- Thorough telemetry: CPU (overall and per-core), load average, memory, swap, disks and
+  disk usage, network interfaces and throughput, running processes, temperature sensors,
+  uptime and static hardware information.
+- Fleet dashboard: total nodes, online nodes, aggregate vCPU, memory and disk capacity,
+  and aggregate live utilisation.
+- Per-node detail view with real-time graphs and historical data.
+- Warning state when a node exceeds 95% CPU or memory.
+- Configurable data retention (how many days of history to keep) directly from the UI.
+- Minimalist, modern, black CLI theme. No emojis. No clutter. Details tucked behind toggles.
+- Linux servers only (the agent targets Linux).
+
 ## Configuration
 
 All configuration is via environment variables (see `.env.example`):
@@ -86,6 +99,20 @@ Retention and interval can also be changed at runtime from the **Settings** page
 - `agent/install.sh` - the single-command installer (served dynamically with your domain).
 - MongoDB - stores servers, tokens, telemetry history and settings.
 
+## Repository
+
+https://github.com/Om-Mishra7/Peek
+
+## License
+
+MIT. See `LICENSE`.
+
+## Contact
+
+For anything: contact@om-mishra.com
+
+---
+
 ## Anonymous usage reporting
 
 Peek can report anonymous, aggregate usage so the maintainers can understand how it is
@@ -100,22 +127,3 @@ periodically sends only:
 No server names, addresses, metrics or any identifying data ever leave your deployment.
 These same numbers are shown to you on the Settings page. To send nothing at all, turn
 the toggle off (or set `PEEK_USAGE_REPORTING=false`).
-
-## Hosted version
-
-A multi-tenant, hosted variant of Peek is maintained as a separate project, **Peek
-Cloud**. It adds a public landing page with pricing, GitHub-only sign in, per-account
-tenant isolation, plan-based limits and a production MongoDB target. It is deployed as
-its own service and lives in its own repository.
-
-## Repository
-
-https://github.com/Om-Mishra7/Peek
-
-## License
-
-MIT. See `LICENSE`.
-
-## Contact
-
-For anything: contact@om-mishra.com

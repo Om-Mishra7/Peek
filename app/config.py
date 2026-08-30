@@ -31,5 +31,8 @@ class Config:
     ).lower() not in ("0", "false", "no")
     USAGE_INTERVAL_HOURS = int(os.environ.get("PEEK_USAGE_INTERVAL_HOURS", "6"))
 
+    # Buy Me a Coffee handle for the optional donation widget shown in the UI.
+    BMC_ID = os.environ.get("PEEK_BMC_ID", "ommishra7")
+
     VERSION = "1.0.0"
     CONTACT_EMAIL = "contact@om-mishra.com"

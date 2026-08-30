@@ -77,7 +77,7 @@ def create_app():
     # Expose a handful of values to all templates.
     @app.context_processor
     def inject_globals():
-        return {"contact_email": Config.CONTACT_EMAIL}
+        return {"contact_email": Config.CONTACT_EMAIL, "bmc_id": Config.BMC_ID}
 
     worker = threading.Thread(target=_retention_worker, daemon=True)
     worker.start()
