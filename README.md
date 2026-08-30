@@ -1,4 +1,12 @@
-# Peek
+<p align="center">
+  <img src="app/static/img/peek-logo.png" alt="Peek" width="340" />
+</p>
+
+<h1 align="center">Peek</h1>
+
+<p align="center">Lightweight, open-source server fleet monitoring with a clean, CLI-themed dashboard.</p>
+
+---
 
 Peek is a lightweight, open-source server fleet monitoring service. It gives you a
 clean, black CLI-themed dashboard for every Linux server you own, with thorough

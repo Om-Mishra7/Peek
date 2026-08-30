@@ -4,13 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% block title %}Peek{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/peek-logo.png') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <a class="brand" href="{{ url_for('ui.dashboard') }}">
-        <span class="brand-mark">&gt;_</span><span class="brand-name">peek</span>
+        <img src="{{ url_for('static', filename='img/peek-logo.png') }}" alt="Peek" style="height:28px;width:auto;display:block;" />
       </a>
       <nav class="nav">
         <a href="{{ url_for('ui.dashboard') }}" class="{{ 'active' if active=='dashboard' }}">overview</a>

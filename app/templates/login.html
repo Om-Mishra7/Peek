@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>peek - sign in</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/peek-logo.png') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body>
   <div class="login-wrap">
     <div class="card">
-      <div class="brand" style="margin-bottom:18px;">
-        <span class="brand-mark" style="color:var(--green)">&gt;_</span>
-        <span class="brand-name">peek</span>
+      <div style="text-align:center; margin-bottom:20px;">
+        <img src="{{ url_for('static', filename='img/peek-logo.png') }}" alt="Peek" style="height:64px;width:auto;" />
       </div>
       <form method="post">
         <label class="field">
