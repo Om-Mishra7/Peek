@@ -94,11 +94,6 @@ function render(data) {
   document.getElementById('diskio-cur').textContent = humanBytes(l.disk_read_rate) + '/s r  ' + humanBytes(l.disk_write_rate) + '/s w';
   document.getElementById('load-cur').textContent = (l.load || []).map(x => x.toFixed(2)).join('  ');
 
-  // Scrubber bounds.
-  const scrub = document.getElementById('scrub');
-  scrub.max = Math.max(0, hist.length - 1);
-  if (!scrubbing) { scrub.value = scrub.max; updateScrub(); }
-
   // Hardware.
   document.getElementById('hw').innerHTML = kvRows([
     ['hostname', data.hostname],
@@ -147,38 +142,99 @@ function render(data) {
     ).join('') + '</tbody></table>' : '<div class="mono-muted">No temperature sensors reported by this host.</div>';
 }
 
-// Process history scrubber.
-let scrubTimer = null;
-async function updateScrub() {
-  const scrub = document.getElementById('scrub');
-  const idx = parseInt(scrub.value, 10);
-  const point = histCache[idx];
-  const timeEl = document.getElementById('scrub-time');
-  if (!point) { timeEl.textContent = 'no data'; document.getElementById('scrub-procs').innerHTML = ''; return; }
-  const isLatest = idx >= histCache.length - 1;
-  timeEl.textContent = isLatest ? 'latest' : new Date(point.ts).toLocaleString();
-  document.getElementById('scrub-metrics').textContent =
-    'cpu ' + pct(point.cpu_percent) + '%   memory ' + pct(point.mem_percent) + '%';
+// Process history graph (one coloured line per process) with brush-to-zoom.
+const PH_COLORS = ['#34d399', '#3b82f6', '#f5a623', '#ff4d4f', '#a78bfa', '#22d3ee'];
+let phSeries = [];
+let phZoom = null;
+
+async function loadPH() {
+  let data;
+  try { data = await api('/api/ui/nodes/' + SID + '/process_history?minutes=' + rangeMinutes); }
+  catch (e) { return; }
+  if (!data) return;
+  phSeries = (data.series || []).map((s, i) => ({
+    name: s.name,
+    color: PH_COLORS[i % PH_COLORS.length],
+    points: (s.points || []).map(p => ({ ts: new Date(p.ts).getTime(), v: p.cpu })),
+  }));
+  drawPH();
+  document.getElementById('ph-legend').innerHTML = phSeries.map(s =>
+    '<span class="row" style="gap:6px;font-size:11px;"><span style="width:9px;height:9px;border-radius:2px;background:' +
+    s.color + ';display:inline-block;"></span>' + esc(s.name) + '</span>').join('') ||
+    '<span class="mono-muted" style="font-size:11px;">No process history yet.</span>';
+}
+
+function drawPH() {
+  const vs = (phZoom
+    ? phSeries.map(s => ({ ...s, points: s.points.filter(p => p.ts >= phZoom.start && p.ts <= phZoom.end) }))
+    : phSeries).filter(s => s.points.length);
+  drawChart(document.getElementById('ph-chart'),
+    vs.map(s => ({ points: s.points, color: s.color, label: s.name })),
+    { fmt: v => Math.round(v) + '%' });
+}
+
+async function phInspect(tsMs) {
+  const q = tsMs ? ('?ts=' + encodeURIComponent(new Date(tsMs).toISOString())) : '';
   try {
-    const snap = await api('/api/ui/nodes/' + SID + '/snapshot?ts=' + encodeURIComponent(point.ts));
-    if (snap) document.getElementById('scrub-procs').innerHTML = procTable(snap.processes);
+    const snap = await api('/api/ui/nodes/' + SID + '/snapshot' + q);
+    if (!snap) return;
+    document.getElementById('scrub-metrics').textContent =
+      'at ' + (snap.ts ? new Date(snap.ts).toLocaleString() : 'latest') +
+      '  —  cpu ' + pct(snap.cpu_percent) + '%   memory ' + pct(snap.mem_percent) + '%';
+    document.getElementById('scrub-procs').innerHTML = procTable(snap.processes);
   } catch (e) {}
 }
 
-document.getElementById('scrub').addEventListener('input', () => {
-  scrubbing = true;
-  const scrub = document.getElementById('scrub');
-  const timeEl = document.getElementById('scrub-time');
-  const point = histCache[parseInt(scrub.value, 10)];
-  if (point) timeEl.textContent = new Date(point.ts).toLocaleString();
-  clearTimeout(scrubTimer);
-  scrubTimer = setTimeout(updateScrub, 150);
-});
-document.getElementById('scrub').addEventListener('change', () => {
-  // Resume live-follow only if the slider is back at the latest point.
-  const scrub = document.getElementById('scrub');
-  scrubbing = parseInt(scrub.value, 10) < parseInt(scrub.max, 10);
-});
+(function () {
+  const canvas = document.getElementById('ph-chart');
+  const brush = document.getElementById('ph-brush');
+  const wrap = canvas.parentElement;
+  let dragging = false, startX = 0, moved = false;
+
+  function xToTs(clientX) {
+    const m = canvas._chart;
+    if (!m) return null;
+    const rect = canvas.getBoundingClientRect();
+    const frac = (clientX - rect.left - m.padL) / m.plotW;
+    return m.tMin + Math.max(0, Math.min(1, frac)) * m.tSpan;
+  }
+  canvas.addEventListener('mousedown', e => { dragging = true; moved = false; startX = e.clientX; });
+  canvas.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    moved = true;
+    const wrapRect = wrap.getBoundingClientRect();
+    const a = Math.min(startX, e.clientX), b = Math.max(startX, e.clientX);
+    brush.style.display = 'block';
+    brush.style.left = (a - wrapRect.left) + 'px';
+    brush.style.width = (b - a) + 'px';
+  });
+  window.addEventListener('mouseup', e => {
+    if (!dragging) return;
+    dragging = false;
+    brush.style.display = 'none';
+    if (moved && Math.abs(e.clientX - startX) > 6) {
+      const t1 = xToTs(startX), t2 = xToTs(e.clientX);
+      if (t1 != null && t2 != null) {
+        phZoom = { start: Math.min(t1, t2), end: Math.max(t1, t2) };
+        drawPH();
+        document.getElementById('ph-reset').style.display = '';
+        document.getElementById('ph-window').textContent =
+          new Date(phZoom.start).toLocaleTimeString() + ' – ' + new Date(phZoom.end).toLocaleTimeString();
+        phInspect(phZoom.end);
+      }
+    } else {
+      const ts = xToTs(startX);
+      if (ts != null) phInspect(ts);
+    }
+  });
+  document.getElementById('ph-reset').addEventListener('click', () => {
+    phZoom = null;
+    drawPH();
+    document.getElementById('ph-reset').style.display = 'none';
+    document.getElementById('ph-window').textContent = 'full range';
+    phInspect(null);
+  });
+})();
 
 document.getElementById('procs-toggle').addEventListener('click', () => {
   showAllProcs = !showAllProcs;
@@ -191,12 +247,15 @@ async function refresh() {
   try { data = await api('/api/ui/nodes/' + SID + '?minutes=' + rangeMinutes); } catch (e) { return; }
   if (data) render(data);
 }
-window.__onVisible = refresh;
+window.__onVisible = function () { refresh(); loadPH(); };
 
 document.getElementById('range').addEventListener('change', e => {
   rangeMinutes = parseInt(e.target.value, 10);
-  scrubbing = false;
+  phZoom = null;
+  document.getElementById('ph-reset').style.display = 'none';
+  document.getElementById('ph-window').textContent = 'full range';
   refresh();
+  loadPH();
 });
 
 document.getElementById('rename-node').addEventListener('click', async () => {
@@ -224,5 +283,8 @@ document.getElementById('delete-node').addEventListener('click', async () => {
 });
 
 refresh();
+loadPH();
+phInspect(null);
 setInterval(refresh, 3000);
-window.addEventListener('resize', refresh);
+setInterval(loadPH, 30000);
+window.addEventListener('resize', () => { refresh(); drawPH(); });

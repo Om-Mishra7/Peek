@@ -220,4 +220,63 @@ function drawChart(canvas, series, opts) {
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(opts.fmt(0), padL + 2, h - padB + 1);
   }
+
+  // Store plotting metadata for hover tooltips, then bind the handler once.
+  canvas._chart = {
+    series: series, fmt: opts.fmt,
+    tMin: tMin, tSpan: tSpan, padL: padL, plotW: plotW,
+  };
+  setupChartHover(canvas);
+}
+
+function _chartTip() {
+  var el = document.getElementById('__charttip');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = '__charttip';
+    el.className = 'chart-tip';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function setupChartHover(canvas) {
+  if (canvas._hoverBound) return;
+  canvas._hoverBound = true;
+  canvas.style.cursor = 'crosshair';
+  canvas.addEventListener('mousemove', function (e) {
+    var m = canvas._chart;
+    if (!m || !m.series.length) return;
+    var prim = m.series[0].points || [];
+    if (!prim.length) return;
+    var rect = canvas.getBoundingClientRect();
+    var mx = e.clientX - rect.left;
+    var best = 0, bestd = Infinity;
+    for (var i = 0; i < prim.length; i++) {
+      var x = m.padL + (m.plotW * (prim[i].ts - m.tMin)) / m.tSpan;
+      var d = Math.abs(x - mx);
+      if (d < bestd) { bestd = d; best = i; }
+    }
+    var ts = prim[best].ts;
+    var rows = ['<div class="ct-time">' + new Date(ts).toLocaleTimeString() + '</div>'];
+    m.series.forEach(function (s) {
+      var p = s.points[best];
+      if (!p) return;
+      var val = m.fmt ? m.fmt(p.v) : String(Math.round(p.v * 100) / 100);
+      var name = s.label ? (String(s.label).replace(/[<>&]/g, '') + ': ') : '';
+      rows.push('<div class="ct-row"><span class="ct-dot" style="background:' + s.color + '"></span>' + name + val + '</div>');
+    });
+    var tip = _chartTip();
+    tip.innerHTML = rows.join('');
+    tip.style.display = 'block';
+    var tw = tip.offsetWidth;
+    var left = e.clientX + 14;
+    if (left + tw > window.innerWidth - 8) left = e.clientX - tw - 14;
+    tip.style.left = left + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+  });
+  canvas.addEventListener('mouseleave', function () {
+    var el = document.getElementById('__charttip');
+    if (el) el.style.display = 'none';
+  });
 }

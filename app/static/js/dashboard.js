@@ -95,17 +95,25 @@ async function refreshCharts() {
   const at = (k) => h.map(p => ({ ts: tsMs2(p.ts), v: p[k] || 0 }));
   const fpct = v => Math.round(v) + '%';
   const fbps = v => humanBytes(v) + '/s';
-  drawChart(document.getElementById('ov-cpu'), [{ points: at('cpu'), color: G }], { yMax: 100, fmt: fpct });
-  drawChart(document.getElementById('ov-mem'), [{ points: at('mem'), color: G }], { yMax: 100, fmt: fpct });
+  const fnum = v => (Math.round(v * 100) / 100).toString();
+  const fint = v => Math.round(v).toString();
+  drawChart(document.getElementById('ov-hb'), [{ points: at('nodes'), color: '#f5a623', label: 'nodes', fill: 'rgba(245,166,35,0.08)' }], { fmt: fint });
+  drawChart(document.getElementById('ov-cpu'), [{ points: at('cpu'), color: G, label: 'cpu' }], { yMax: 100, fmt: fpct });
+  drawChart(document.getElementById('ov-mem'), [{ points: at('mem'), color: G, label: 'mem' }], { yMax: 100, fmt: fpct });
   drawChart(document.getElementById('ov-net'), [
-    { points: at('net_in'), color: G }, { points: at('net_out'), color: B, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
+    { points: at('net_in'), color: G, label: 'in' }, { points: at('net_out'), color: B, label: 'out', fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
   drawChart(document.getElementById('ov-diskio'), [
-    { points: at('disk_read'), color: G }, { points: at('disk_write'), color: B, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
+    { points: at('disk_read'), color: G, label: 'read' }, { points: at('disk_write'), color: B, label: 'write', fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
+  drawChart(document.getElementById('ov-disk'), [{ points: at('disk'), color: '#f5a623', label: 'disk', fill: 'rgba(245,166,35,0.06)' }], { yMax: 100, fmt: fpct });
+  drawChart(document.getElementById('ov-load'), [{ points: at('load'), color: B, label: 'load', fill: 'rgba(59,130,246,0.06)' }], { fmt: fnum });
   const last = h[h.length - 1] || {};
+  document.getElementById('ov-hb-cur').textContent = (last.nodes || 0) + ' nodes';
   document.getElementById('ov-cpu-cur').textContent = (last.cpu || 0) + '%';
   document.getElementById('ov-mem-cur').textContent = (last.mem || 0) + '%';
   document.getElementById('ov-net-cur').textContent = humanBytes(last.net_in) + '/s in  ' + humanBytes(last.net_out) + '/s out';
   document.getElementById('ov-diskio-cur').textContent = humanBytes(last.disk_read) + '/s r  ' + humanBytes(last.disk_write) + '/s w';
+  document.getElementById('ov-disk-cur').textContent = (last.disk || 0) + '%';
+  document.getElementById('ov-load-cur').textContent = fnum(last.load || 0);
 }
 
 document.getElementById('ov-range').addEventListener('change', e => {

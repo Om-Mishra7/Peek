@@ -64,13 +64,23 @@
 </div>
 
 <details class="section" open>
-  <summary>process history &mdash; trace back <span class="info" title="Drag the slider to a past moment to see which processes were using CPU and memory then. Useful for tracing a spike back to its cause.">i</span><span class="chev">&rsaquo;</span></summary>
+  <summary>process history &mdash; trace back <span class="info" title="Each line is a process; height is its CPU%. Drag across the graph to zoom into a time window, or click a moment to see the full process table at that time.">i</span><span class="chev">&rsaquo;</span></summary>
   <div class="body">
-    <div class="row" style="gap:12px;">
-      <input type="range" id="scrub" min="0" max="0" value="0" step="1" style="flex:1;" />
-      <span class="mono-muted" id="scrub-time" style="min-width:170px;text-align:right;">latest</span>
+    <div class="chart-head">
+      <span class="c-title">top processes &mdash; cpu % over time</span>
+      <span class="c-cur" id="ph-window">full range</span>
     </div>
-    <div class="mono-muted" id="scrub-metrics" style="font-size:11px;margin:8px 0;"></div>
+    <div class="chart-wrap" style="position:relative;">
+      <canvas class="chart" id="ph-chart" style="height:150px;"></canvas>
+      <div id="ph-brush"></div>
+    </div>
+    <div id="ph-legend" class="row" style="flex-wrap:wrap;gap:14px;margin:10px 0 4px;"></div>
+    <div class="row" style="margin-bottom:10px;">
+      <span class="mono-muted" style="font-size:11px;">drag to zoom a window &middot; click a point to inspect that moment</span>
+      <div class="spacer"></div>
+      <button class="ghost small" id="ph-reset" style="display:none;">reset zoom</button>
+    </div>
+    <div class="mono-muted" id="scrub-metrics" style="font-size:11px;margin-bottom:6px;"></div>
     <div id="scrub-procs"></div>
   </div>
 </details>

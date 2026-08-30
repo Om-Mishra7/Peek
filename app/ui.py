@@ -223,13 +223,14 @@ def _aggregate_history(db, match, minutes):
             "_id": {"b": {"$dateTrunc": {"date": "$ts", "unit": "minute", "binSize": bin_min}},
                     "s": "$server_id"},
             "cpu": {"$avg": "$cpu_percent"}, "mem": {"$avg": "$mem_percent"},
-            "disk": {"$avg": "$disk_percent"},
+            "disk": {"$avg": "$disk_percent"}, "load": {"$avg": "$load1"},
             "nin": {"$avg": "$net_recv_rate"}, "nout": {"$avg": "$net_sent_rate"},
             "dr": {"$avg": "$disk_read_rate"}, "dw": {"$avg": "$disk_write_rate"},
         }},
         {"$group": {
             "_id": "$_id.b",
             "cpu": {"$avg": "$cpu"}, "mem": {"$avg": "$mem"}, "disk": {"$avg": "$disk"},
+            "load": {"$avg": "$load"}, "nodes": {"$sum": 1},
             "nin": {"$sum": "$nin"}, "nout": {"$sum": "$nout"},
             "dr": {"$sum": "$dr"}, "dw": {"$sum": "$dw"},
         }},
@@ -242,6 +243,8 @@ def _aggregate_history(db, match, minutes):
             "cpu": round(r.get("cpu") or 0, 1),
             "mem": round(r.get("mem") or 0, 1),
             "disk": round(r.get("disk") or 0, 1),
+            "load": round(r.get("load") or 0, 2),
+            "nodes": r.get("nodes") or 0,
             "net_in": r.get("nin") or 0,
             "net_out": r.get("nout") or 0,
             "disk_read": r.get("dr") or 0,
@@ -348,6 +351,36 @@ def node_snapshot(server_id):
             "processes": doc.get("top_processes") or [],
         }
     )
+
+
+@ui_bp.route("/api/ui/nodes/<server_id>/process_history")
+@login_required
+def process_history(server_id):
+    """Top processes' CPU% over time, one series per process, for the graph."""
+    db = get_db()
+    if not db.servers.find_one({"server_id": server_id}, {"_id": 1}):
+        return jsonify({"error": "not found"}), 404
+    minutes = int(request.args.get("minutes", 60))
+    minutes = max(15, min(minutes, 60 * 24 * 30))
+    since = now_utc() - timedelta(minutes=minutes)
+    bin_min = max(1, round(minutes / 90))
+    pipeline = [
+        {"$match": {"server_id": server_id, "ts": {"$gte": since}}},
+        {"$unwind": "$top_processes"},
+        {"$group": {
+            "_id": {"b": {"$dateTrunc": {"date": "$ts", "unit": "minute", "binSize": bin_min}},
+                    "n": "$top_processes.name"},
+            "cpu": {"$avg": "$top_processes.cpu"},
+        }},
+        {"$sort": {"_id.b": 1}},
+    ]
+    by_name = {}
+    for r in db.telemetry.aggregate(pipeline):
+        n = r["_id"]["n"] or "?"
+        b = as_aware(r["_id"]["b"])
+        by_name.setdefault(n, []).append({"ts": b.isoformat(), "cpu": round(r.get("cpu") or 0, 1)})
+    names = sorted(by_name, key=lambda n: max(p["cpu"] for p in by_name[n]), reverse=True)[:6]
+    return jsonify({"series": [{"name": n, "points": by_name[n]} for n in names]})
 
 
 @ui_bp.route("/api/ui/nodes/<server_id>/rename", methods=["POST"])

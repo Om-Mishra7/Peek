@@ -6,7 +6,7 @@
   <span class="sub" id="last-update">syncing...</span>
 </div>
 
-<div class="stat-grid" id="stats"></div>
+<div class="stat-grid stats-fixed" id="stats"></div>
 
 <div class="row" style="margin:4px 0 12px;">
   <span class="sub mono-muted">fleet trends</span>
@@ -21,6 +21,13 @@
     </select>
   </label>
 </div>
+
+<div class="card heartbeat">
+  <div class="chart-head"><span class="c-title">fleet heartbeat<span class="info" title="Number of nodes reporting in each interval. A steady line means the fleet is healthy; dips mean nodes went quiet.">i</span></span><span class="c-cur" id="ov-hb-cur">-</span></div>
+  <div class="chart-wrap"><canvas class="chart" id="ov-hb"></canvas></div>
+  <div class="hint">nodes reporting per interval</div>
+</div>
+
 <div class="grid-2">
   <div class="card">
     <div class="chart-head"><span class="c-title">avg cpu %<span class="info" title="Average CPU utilisation across all online nodes over time.">i</span></span><span class="c-cur" id="ov-cpu-cur">-</span></div>
@@ -41,6 +48,16 @@
     <div class="chart-head"><span class="c-title">total disk i/o<span class="info" title="Combined disk read and write throughput across the fleet. Green read, blue write.">i</span></span><span class="c-cur" id="ov-diskio-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-diskio"></canvas></div>
     <div class="hint">green: read &middot; blue: write</div>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">avg disk %<span class="info" title="Average disk-space utilisation across all nodes over time.">i</span></span><span class="c-cur" id="ov-disk-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-disk"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">fleet load average<span class="info" title="Average 1-minute load average across all nodes. High relative to core counts means hosts are busy.">i</span></span><span class="c-cur" id="ov-load-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-load"></canvas></div>
   </div>
 </div>
 

@@ -233,10 +233,10 @@ details.section {
 }
 details.section > summary {
   cursor: pointer; list-style: none; padding: 14px 16px; font-weight: 600;
-  display: flex; align-items: center; justify-content: space-between; font-size: 12.5px;
+  display: flex; align-items: center; gap: 8px; justify-content: flex-start; font-size: 12.5px;
 }
 details.section > summary::-webkit-details-marker { display: none; }
-details.section > summary .chev { color: var(--muted); transition: transform 0.15s ease; }
+details.section > summary .chev { color: var(--muted); transition: transform 0.15s ease; margin-left: auto; }
 details.section[open] > summary .chev { transform: rotate(90deg); }
 details.section .body { padding: 0 16px 16px; }
 
@@ -253,6 +253,33 @@ details.section .body { padding: 0 16px 16px; }
 }
 .info:hover { color: var(--fg); border-color: #3a3a3a; }
 input[type=range] { accent-color: var(--green); }
+
+/* Chart hover tooltip */
+.chart-tip {
+  position: fixed; z-index: 70; pointer-events: none; display: none;
+  background: var(--panel-2); border: 1px solid var(--border-strong);
+  border-radius: 6px; padding: 7px 9px; font-size: 11px; color: var(--fg);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+.chart-tip .ct-time { color: var(--muted); margin-bottom: 4px; }
+.chart-tip .ct-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.chart-tip .ct-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+/* Dashboard stat grid: fixed columns so rows are always full. */
+.stat-grid.stats-fixed { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .stat-grid.stats-fixed { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .stat-grid.stats-fixed { grid-template-columns: 1fr; } }
+
+/* Fleet heartbeat card */
+.heartbeat canvas { height: 76px; }
+
+/* Process-history brush selection overlay */
+#ph-brush {
+  position: absolute; top: 0; bottom: 0; display: none; pointer-events: none;
+  background: rgba(52,211,153,0.15);
+  border-left: 1px solid var(--green); border-right: 1px solid var(--green);
+}
+#ph-chart { cursor: crosshair; }
 canvas.chart { width: 100%; height: 120px; display: block; }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
