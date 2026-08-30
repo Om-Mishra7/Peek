@@ -75,14 +75,17 @@ function render(data) {
   const hist = data.history || [];
   histCache = hist;
   const at = (k) => hist.map(h => ({ ts: tsMs(h.ts), v: h[k] || 0 }));
-  drawChart(document.getElementById('cpu-chart'), [{ points: at('cpu_percent'), color: cpuWarn ? RED : GREEN }], { yMax: 100 });
-  drawChart(document.getElementById('mem-chart'), [{ points: at('mem_percent'), color: memWarn ? RED : GREEN }], { yMax: 100 });
-  drawChart(document.getElementById('disk-chart'), [{ points: at('disk_percent'), color: AMBER, fill: 'rgba(245,166,35,0.06)' }], { yMax: 100 });
+  const fpct = v => Math.round(v) + '%';
+  const fbps = v => humanBytes(v) + '/s';
+  const fnum = v => (Math.round(v * 100) / 100).toString();
+  drawChart(document.getElementById('cpu-chart'), [{ points: at('cpu_percent'), color: cpuWarn ? RED : GREEN }], { yMax: 100, fmt: fpct });
+  drawChart(document.getElementById('mem-chart'), [{ points: at('mem_percent'), color: memWarn ? RED : GREEN }], { yMax: 100, fmt: fpct });
+  drawChart(document.getElementById('disk-chart'), [{ points: at('disk_percent'), color: AMBER, fill: 'rgba(245,166,35,0.06)' }], { yMax: 100, fmt: fpct });
   drawChart(document.getElementById('net-chart'), [
-    { points: at('net_recv_rate'), color: GREEN }, { points: at('net_sent_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
+    { points: at('net_recv_rate'), color: GREEN }, { points: at('net_sent_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
   drawChart(document.getElementById('diskio-chart'), [
-    { points: at('disk_read_rate'), color: GREEN }, { points: at('disk_write_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
-  drawChart(document.getElementById('load-chart'), [{ points: at('load1'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
+    { points: at('disk_read_rate'), color: GREEN }, { points: at('disk_write_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
+  drawChart(document.getElementById('load-chart'), [{ points: at('load1'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], { fmt: fnum });
 
   document.getElementById('cpu-cur').textContent = pct(l.cpu_percent) + '%';
   document.getElementById('mem-cur').textContent = pct(l.mem_percent) + '%';

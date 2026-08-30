@@ -93,12 +93,14 @@ async function refreshCharts() {
   if (!data) return;
   const h = data.history || [];
   const at = (k) => h.map(p => ({ ts: tsMs2(p.ts), v: p[k] || 0 }));
-  drawChart(document.getElementById('ov-cpu'), [{ points: at('cpu'), color: G }], { yMax: 100 });
-  drawChart(document.getElementById('ov-mem'), [{ points: at('mem'), color: G }], { yMax: 100 });
+  const fpct = v => Math.round(v) + '%';
+  const fbps = v => humanBytes(v) + '/s';
+  drawChart(document.getElementById('ov-cpu'), [{ points: at('cpu'), color: G }], { yMax: 100, fmt: fpct });
+  drawChart(document.getElementById('ov-mem'), [{ points: at('mem'), color: G }], { yMax: 100, fmt: fpct });
   drawChart(document.getElementById('ov-net'), [
-    { points: at('net_in'), color: G }, { points: at('net_out'), color: B, fill: 'rgba(59,130,246,0.06)' }], {});
+    { points: at('net_in'), color: G }, { points: at('net_out'), color: B, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
   drawChart(document.getElementById('ov-diskio'), [
-    { points: at('disk_read'), color: G }, { points: at('disk_write'), color: B, fill: 'rgba(59,130,246,0.06)' }], {});
+    { points: at('disk_read'), color: G }, { points: at('disk_write'), color: B, fill: 'rgba(59,130,246,0.06)' }], { fmt: fbps });
   const last = h[h.length - 1] || {};
   document.getElementById('ov-cpu-cur').textContent = (last.cpu || 0) + '%';
   document.getElementById('ov-mem-cur').textContent = (last.mem || 0) + '%';

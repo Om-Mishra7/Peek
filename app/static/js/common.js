@@ -208,4 +208,16 @@ function drawChart(canvas, series, opts) {
     ctx.fillStyle = s.fill || 'rgba(52,211,153,0.06)';
     ctx.fill();
   });
+
+  // Optional y-axis value labels (peak at top, 0 at bottom).
+  if (opts.fmt) {
+    var lbl = getComputedStyle(document.documentElement)
+      .getPropertyValue('--muted-2').trim() || '#545454';
+    ctx.fillStyle = lbl;
+    ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText(opts.fmt(yMax), padL + 2, padT + 1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(opts.fmt(0), padL + 2, h - padB + 1);
+  }
 }
