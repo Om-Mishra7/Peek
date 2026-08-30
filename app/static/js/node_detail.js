@@ -138,6 +138,21 @@ document.getElementById('range').addEventListener('change', e => {
   refresh();
 });
 
+document.getElementById('rename-node').addEventListener('click', async () => {
+  const current = document.getElementById('node-name').textContent;
+  const name = prompt('Rename this node:', current);
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast('Name cannot be empty'); return; }
+  try {
+    await api('/api/ui/nodes/' + SID + '/rename', {
+      method: 'POST', body: JSON.stringify({ name: trimmed })
+    });
+    toast('Node renamed');
+    refresh();
+  } catch (e) { toast(e.message); }
+});
+
 document.getElementById('delete-node').addEventListener('click', async () => {
   if (!confirm('Delete this node and all its history? The agent on the host will need to be uninstalled separately.')) return;
   await api('/api/ui/nodes/' + SID, { method: 'DELETE' });

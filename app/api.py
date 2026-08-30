@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify, Response, current_app
 
 from .config import Config
 from .db import get_db, get_settings
-from .util import now_utc, gen_token, as_aware
+from .util import now_utc, gen_token, unique_token, as_aware
 
 api_bp = Blueprint("api", __name__)
 
@@ -55,7 +55,7 @@ def register():
     hostname = (data.get("hostname") or static_info.get("hostname") or "unknown").strip()
     name = (data.get("name") or "").strip() or hostname
 
-    server_id = gen_token(16)
+    server_id = unique_token(db.servers, field="server_id", nbytes=16)
     agent_key = gen_token(24)
     ts = now_utc()
 

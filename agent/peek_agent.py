@@ -8,6 +8,11 @@ using the install token and persists the resulting server_id and agent_key.
 
 Dependencies: psutil (installed by the installer). Networking uses the standard
 library only.
+
+Privacy: the agent reports operational metrics only - CPU, memory, disk, network
+throughput, interface names/addresses, process names and resource usage, uptime and
+hardware facts. It never reads process command-line arguments, environment variables,
+file contents or any credential, so secrets are never captured or transmitted.
 """
 import json
 import os

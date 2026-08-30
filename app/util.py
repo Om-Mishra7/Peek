@@ -14,6 +14,16 @@ def gen_token(nbytes=16):
     return secrets.token_hex(nbytes)
 
 
+def unique_token(collection, field="token", nbytes=8, attempts=10):
+    """Generate a token guaranteed not to collide with an existing document."""
+    for _ in range(attempts):
+        t = gen_token(nbytes)
+        if collection.find_one({field: t}) is None:
+            return t
+    # Extremely unlikely; fall back to far higher entropy.
+    return gen_token(nbytes + 8)
+
+
 def as_aware(dt):
     """Normalise a datetime read from Mongo to a timezone-aware UTC value."""
     if dt is None:

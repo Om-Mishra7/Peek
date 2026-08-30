@@ -39,9 +39,13 @@ done
 [ -n "$TOKEN" ] || err "missing --token. Create one in the Peek UI under Tokens."
 [ -n "$BASE_URL" ] || err "missing --url and no baked-in URL. Pass --url https://your-domain"
 
-case "$BASE_URL" in
-  __PEEK_BASE_URL__) err "installer was not served by Peek; pass --url https://your-domain" ;;
-esac
+# Detect the unsubstituted placeholder. The sentinel is split across two string
+# literals on purpose so the server's substitution (which replaces every
+# occurrence of the placeholder) cannot rewrite this guard as well.
+_PH="__PEEK""_BASE_URL__"
+if [ "$BASE_URL" = "$_PH" ]; then
+  err "installer was not served by Peek; pass --url https://your-domain"
+fi
 
 info "installing Peek agent from ${BASE_URL}"
 

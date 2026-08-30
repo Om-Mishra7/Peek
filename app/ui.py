@@ -19,6 +19,7 @@ from .db import get_db, get_settings
 from .util import (
     now_utc,
     gen_token,
+    unique_token,
     node_state,
     is_online,
     human_bytes,
@@ -231,6 +232,22 @@ def node_feed(server_id):
     )
 
 
+@ui_bp.route("/api/ui/nodes/<server_id>/rename", methods=["POST"])
+@login_required
+def rename_node(server_id):
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "name required"}), 400
+    name = name[:64]
+    res = get_db().servers.update_one(
+        {"server_id": server_id}, {"$set": {"name": name}}
+    )
+    if not res.matched_count:
+        return jsonify({"error": "not found"}), 404
+    return jsonify({"ok": True, "name": name})
+
+
 @ui_bp.route("/api/ui/nodes/<server_id>", methods=["DELETE"])
 @login_required
 def delete_node(server_id):
@@ -296,7 +313,7 @@ def create_token():
         return jsonify({"error": "invalid type"}), 400
 
     doc = {
-        "token": gen_token(8),
+        "token": unique_token(get_db().tokens),
         "label": (data.get("label") or "").strip(),
         "type": ttype,
         "used_count": 0,

@@ -1,5 +1,45 @@
 // Shared client helpers for Peek.
 
+// Theme: apply the saved preference as early as possible to avoid a flash.
+(function () {
+  try {
+    if (localStorage.getItem('peek-theme') === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  } catch (e) {}
+})();
+
+var MOON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+var SUN_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>';
+
+function applyThemeIcon() {
+  var b = document.getElementById('theme-toggle');
+  if (!b) return;
+  var light = document.documentElement.getAttribute('data-theme') === 'light';
+  b.innerHTML = light ? SUN_SVG : MOON_SVG;
+  b.title = light ? 'Switch to dark theme' : 'Switch to light theme';
+}
+
+function toggleTheme() {
+  var el = document.documentElement;
+  var light = el.getAttribute('data-theme') === 'light';
+  if (light) { el.removeAttribute('data-theme'); }
+  else { el.setAttribute('data-theme', 'light'); }
+  try { localStorage.setItem('peek-theme', light ? 'dark' : 'light'); } catch (e) {}
+  applyThemeIcon();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  applyThemeIcon();
+  // Buy me a coffee modal wiring.
+  var fab = document.getElementById('coffee-fab');
+  var modal = document.getElementById('coffee-modal');
+  var close = document.getElementById('coffee-close');
+  if (fab && modal) fab.addEventListener('click', function () { modal.classList.add('open'); });
+  if (close && modal) close.addEventListener('click', function () { modal.classList.remove('open'); });
+  if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('open'); });
+});
+
 function pad(n) { return String(n).padStart(2, '0'); }
 
 function tickClock() {
@@ -85,8 +125,10 @@ function drawChart(canvas, series, opts) {
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
-  // Gridlines
-  ctx.strokeStyle = '#141414';
+  // Gridlines (theme-aware)
+  var gridColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--chart-grid').trim() || '#141414';
+  ctx.strokeStyle = gridColor;
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) {
     const y = padT + (plotH * i) / 4;
