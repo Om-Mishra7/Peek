@@ -6,6 +6,3 @@ __pycache__/
 venv/
 *.egg-info/
 .DS_Store
-
-# The hosted service is its own separate repository.
-hosted/

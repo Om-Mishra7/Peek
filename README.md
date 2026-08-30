@@ -103,9 +103,10 @@ the toggle off (or set `PEEK_USAGE_REPORTING=false`).
 
 ## Hosted version
 
-A multi-tenant, hosted variant of Peek lives in [`hosted/`](hosted/). It adds a public
-landing page, GitHub-only sign in, per-account tenant isolation and a production MongoDB
-target. It is meant to be deployed as its own service. See `hosted/README.md`.
+A multi-tenant, hosted variant of Peek is maintained as a separate project, **Peek
+Cloud**. It adds a public landing page with pricing, GitHub-only sign in, per-account
+tenant isolation, plan-based limits and a production MongoDB target. It is deployed as
+its own service and lives in its own repository.
 
 ## Repository
 
