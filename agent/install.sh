@@ -14,6 +14,7 @@ set -euo pipefail
 BASE_URL="__PEEK_BASE_URL__"
 TOKEN=""
 NAME=""
+FORCE=0
 
 INSTALL_DIR="/opt/peek"
 CONFIG_DIR="/etc/peek"
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
     --token) TOKEN="${2:-}"; shift 2 ;;
     --name)  NAME="${2:-}"; shift 2 ;;
     --url)   BASE_URL="${2:-}"; shift 2 ;;
+    --force) FORCE=1; shift ;;
     *) err "unknown argument: $1" ;;
   esac
 done
@@ -95,8 +97,26 @@ fi
 chmod 0755 "${INSTALL_DIR}/peek_agent.py"
 
 # Write the identity/config file. This is what identifies the server to Peek.
-info "writing config to ${CONFIG_FILE}"
-python3 - "$CONFIG_FILE" "$BASE_URL" "$TOKEN" "$NAME" <<'PYEOF'
+# If this machine already has a Peek identity, keep it so re-running the
+# installer does not create a duplicate node (use --force to re-register).
+if [ "$FORCE" = "0" ] && [ -f "$CONFIG_FILE" ] && grep -q '"server_id": *"[0-9a-fA-F]' "$CONFIG_FILE" 2>/dev/null; then
+  info "existing Peek identity found at ${CONFIG_FILE}; keeping it (pass --force to re-register)"
+  # Refresh the base_url in case the deployment moved.
+  python3 - "$CONFIG_FILE" "$BASE_URL" <<'PYEOF'
+import json, sys
+path, base_url = sys.argv[1:3]
+try:
+    with open(path) as fh:
+        cfg = json.load(fh)
+except Exception:
+    cfg = {}
+cfg["base_url"] = base_url
+with open(path, "w", encoding="utf-8") as fh:
+    json.dump(cfg, fh, indent=2)
+PYEOF
+else
+  info "writing config to ${CONFIG_FILE}"
+  python3 - "$CONFIG_FILE" "$BASE_URL" "$TOKEN" "$NAME" <<'PYEOF'
 import json, sys
 path, base_url, token, name = sys.argv[1:5]
 cfg = {
@@ -109,6 +129,7 @@ cfg = {
 with open(path, "w", encoding="utf-8") as fh:
     json.dump(cfg, fh, indent=2)
 PYEOF
+fi
 chmod 0600 "$CONFIG_FILE"
 
 # ------------------------------------------------------------------ service

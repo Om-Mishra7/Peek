@@ -1,5 +1,9 @@
 const SID = window.SERVER_ID;
 let rangeMinutes = 60;
+let histCache = [];
+let allProcs = [];
+let showAllProcs = false;
+let scrubbing = false;
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
@@ -20,9 +24,36 @@ function kvRows(pairs) {
 
 function tsMs(iso) { return new Date(iso).getTime(); }
 
+const GREEN = '#34d399', RED = '#ff4d4f', BLUE = '#3b82f6', AMBER = '#f5a623';
+
+function procTable(procs) {
+  if (!procs || !procs.length) return '<div class="mono-muted">No process data.</div>';
+  return '<table><thead><tr><th>pid</th><th>name</th><th>user</th><th>cpu%</th><th>mem%</th></tr></thead><tbody>' +
+    procs.map(p =>
+      '<tr><td class="mono-muted">' + p.pid + '</td><td>' + esc(p.name) + '</td><td class="mono-muted">' + esc(p.user || '-') + '</td>' +
+      '<td>' + pct(p.cpu) + '</td><td>' + pct(p.mem) + '</td></tr>'
+    ).join('') + '</tbody></table>';
+}
+
+function renderProcs() {
+  const shown = showAllProcs ? allProcs : allProcs.slice(0, 10);
+  document.getElementById('procs').innerHTML = procTable(shown);
+  const btn = document.getElementById('procs-toggle');
+  const count = document.getElementById('procs-count');
+  if (allProcs.length > 10) {
+    btn.style.display = '';
+    btn.textContent = showAllProcs ? 'show top 10' : ('show all (' + allProcs.length + ')');
+  } else {
+    btn.style.display = 'none';
+  }
+  count.textContent = allProcs.length + ' processes';
+}
+
 function render(data) {
   document.getElementById('node-name').textContent = data.name;
-  document.getElementById('node-host').textContent = data.hostname + '  ' + (data.static_view.os || '');
+  const sv = data.static_view;
+  document.getElementById('node-host').textContent =
+    data.hostname + '  ' + (sv.ip ? '(' + sv.ip + ')  ' : '') + (sv.os || '');
   const stateEl = document.getElementById('node-state');
   stateEl.className = 'badge ' + data.state;
   stateEl.innerHTML = '<span class="dot ' + data.state + '"></span> ' + data.state;
@@ -33,42 +64,42 @@ function render(data) {
   const memWarn = (l.mem_percent || 0) >= warn;
 
   document.getElementById('live-stats').innerHTML =
-    statCard('cpu', '<span class="' + (cpuWarn ? 'warn-text' : '') + '">' + pct(l.cpu_percent) + '%</span>', (data.static_view.cpu_cores || '?') + ' vcpu') +
+    statCard('cpu', '<span class="' + (cpuWarn ? 'warn-text' : '') + '">' + pct(l.cpu_percent) + '%</span>', (sv.cpu_cores || '?') + ' vcpu') +
     statCard('memory', '<span class="' + (memWarn ? 'warn-text' : '') + '">' + pct(l.mem_percent) + '%</span>', data.helpers.mem_total_h) +
-    statCard('swap', pct(l.swap_percent) + '%', data.static_view.swap) +
     statCard('disk', pct(l.disk_percent) + '%', humanBytes(l.disk_total)) +
-    statCard('load', (l.load || []).map(x => x.toFixed(2)).join('  '), '1/5/15m') +
-    statCard('uptime', data.helpers.uptime_h, 'processes ' + (l.process_count || 0));
+    statCard('net', humanBytes(l.net_recv_rate) + '/s', 'in / ' + humanBytes(l.net_sent_rate) + '/s out') +
+    statCard('disk i/o', humanBytes(l.disk_read_rate) + '/s', 'r / ' + humanBytes(l.disk_write_rate) + '/s w') +
+    statCard('uptime', data.helpers.uptime_h, 'procs ' + (l.process_count || 0));
 
-  // Charts from history.
+  // History-driven charts.
   const hist = data.history || [];
-  const cpuPts = hist.map(h => ({ ts: tsMs(h.ts), v: h.cpu_percent || 0 }));
-  const memPts = hist.map(h => ({ ts: tsMs(h.ts), v: h.mem_percent || 0 }));
-  const diskPts = hist.map(h => ({ ts: tsMs(h.ts), v: h.disk_percent || 0 }));
-  const recvPts = hist.map(h => ({ ts: tsMs(h.ts), v: h.net_recv_rate || 0 }));
-  const sentPts = hist.map(h => ({ ts: tsMs(h.ts), v: h.net_sent_rate || 0 }));
-
-  const green = '#34d399', red = '#ff4d4f', blue = '#3b82f6', amber = '#f5a623';
-  drawChart(document.getElementById('cpu-chart'),
-    [{ points: cpuPts, color: cpuWarn ? red : green, fill: 'rgba(52,211,153,0.06)' }], { yMax: 100 });
-  drawChart(document.getElementById('mem-chart'),
-    [{ points: memPts, color: memWarn ? red : green }], { yMax: 100 });
-  drawChart(document.getElementById('disk-chart'),
-    [{ points: diskPts, color: amber, fill: 'rgba(245,166,35,0.06)' }], { yMax: 100 });
-  drawChart(document.getElementById('net-chart'),
-    [{ points: recvPts, color: green, fill: 'rgba(52,211,153,0.06)' },
-     { points: sentPts, color: blue, fill: 'rgba(59,130,246,0.06)' }], {});
+  histCache = hist;
+  const at = (k) => hist.map(h => ({ ts: tsMs(h.ts), v: h[k] || 0 }));
+  drawChart(document.getElementById('cpu-chart'), [{ points: at('cpu_percent'), color: cpuWarn ? RED : GREEN }], { yMax: 100 });
+  drawChart(document.getElementById('mem-chart'), [{ points: at('mem_percent'), color: memWarn ? RED : GREEN }], { yMax: 100 });
+  drawChart(document.getElementById('disk-chart'), [{ points: at('disk_percent'), color: AMBER, fill: 'rgba(245,166,35,0.06)' }], { yMax: 100 });
+  drawChart(document.getElementById('net-chart'), [
+    { points: at('net_recv_rate'), color: GREEN }, { points: at('net_sent_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
+  drawChart(document.getElementById('diskio-chart'), [
+    { points: at('disk_read_rate'), color: GREEN }, { points: at('disk_write_rate'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
+  drawChart(document.getElementById('load-chart'), [{ points: at('load1'), color: BLUE, fill: 'rgba(59,130,246,0.06)' }], {});
 
   document.getElementById('cpu-cur').textContent = pct(l.cpu_percent) + '%';
   document.getElementById('mem-cur').textContent = pct(l.mem_percent) + '%';
   document.getElementById('disk-cur').textContent = pct(l.disk_percent) + '%';
-  document.getElementById('net-cur').textContent =
-    humanBytes(l.net_recv_rate) + '/s in  ' + humanBytes(l.net_sent_rate) + '/s out';
+  document.getElementById('net-cur').textContent = humanBytes(l.net_recv_rate) + '/s in  ' + humanBytes(l.net_sent_rate) + '/s out';
+  document.getElementById('diskio-cur').textContent = humanBytes(l.disk_read_rate) + '/s r  ' + humanBytes(l.disk_write_rate) + '/s w';
+  document.getElementById('load-cur').textContent = (l.load || []).map(x => x.toFixed(2)).join('  ');
 
-  // Hardware
-  const sv = data.static_view;
+  // Scrubber bounds.
+  const scrub = document.getElementById('scrub');
+  scrub.max = Math.max(0, hist.length - 1);
+  if (!scrubbing) { scrub.value = scrub.max; updateScrub(); }
+
+  // Hardware.
   document.getElementById('hw').innerHTML = kvRows([
     ['hostname', data.hostname],
+    ['ip address', sv.ip || '-'],
     ['os', sv.os],
     ['kernel', sv.kernel],
     ['architecture', sv.arch],
@@ -82,7 +113,6 @@ function render(data) {
     ['last seen', data.last_seen ? new Date(data.last_seen).toLocaleString() : '-'],
   ]);
 
-  // Disks
   const disks = l.disks || [];
   document.getElementById('disks').innerHTML = disks.length ?
     '<table><thead><tr><th>mount</th><th>device</th><th>fs</th><th>used</th><th>total</th><th>use%</th></tr></thead><tbody>' +
@@ -90,30 +120,19 @@ function render(data) {
       '<tr><td>' + esc(d.mount) + '</td><td class="mono-muted">' + esc(d.device) + '</td><td>' + esc(d.fstype) + '</td>' +
       '<td>' + humanBytes(d.used) + '</td><td>' + humanBytes(d.total) + '</td>' +
       '<td><span class="' + (d.percent >= 95 ? 'warn-text' : '') + '">' + pct(d.percent) + '%</span></td></tr>'
-    ).join('') + '</tbody></table>'
-    : '<div class="mono-muted">No disk data.</div>';
+    ).join('') + '</tbody></table>' : '<div class="mono-muted">No disk data.</div>';
 
-  // Network interfaces
   const nics = l.net_interfaces || [];
   document.getElementById('nics').innerHTML = nics.length ?
     '<table><thead><tr><th>interface</th><th>addresses</th><th>up</th><th>speed</th><th>mtu</th></tr></thead><tbody>' +
     nics.map(n =>
       '<tr><td>' + esc(n.name) + '</td><td class="mono-muted">' + esc((n.addresses || []).join(', ')) + '</td>' +
       '<td>' + (n.is_up ? 'yes' : 'no') + '</td><td>' + (n.speed ? n.speed + ' Mb' : '-') + '</td><td>' + (n.mtu || '-') + '</td></tr>'
-    ).join('') + '</tbody></table>'
-    : '<div class="mono-muted">No interface data.</div>';
+    ).join('') + '</tbody></table>' : '<div class="mono-muted">No interface data.</div>';
 
-  // Processes
-  const procs = l.top_processes || [];
-  document.getElementById('procs').innerHTML = procs.length ?
-    '<table><thead><tr><th>pid</th><th>name</th><th>user</th><th>cpu%</th><th>mem%</th></tr></thead><tbody>' +
-    procs.map(p =>
-      '<tr><td class="mono-muted">' + p.pid + '</td><td>' + esc(p.name) + '</td><td class="mono-muted">' + esc(p.user) + '</td>' +
-      '<td>' + pct(p.cpu) + '</td><td>' + pct(p.mem) + '</td></tr>'
-    ).join('') + '</tbody></table>'
-    : '<div class="mono-muted">No process data.</div>';
+  allProcs = l.top_processes || [];
+  renderProcs();
 
-  // Temps
   const temps = l.temps || [];
   document.getElementById('temps').innerHTML = temps.length ?
     '<table><thead><tr><th>sensor</th><th>label</th><th>current</th><th>high</th><th>critical</th></tr></thead><tbody>' +
@@ -122,19 +141,58 @@ function render(data) {
       '<td>' + (t.current != null ? t.current + ' C' : '-') + '</td>' +
       '<td>' + (t.high != null ? t.high + ' C' : '-') + '</td>' +
       '<td>' + (t.critical != null ? t.critical + ' C' : '-') + '</td></tr>'
-    ).join('') + '</tbody></table>'
-    : '<div class="mono-muted">No temperature sensors reported by this host.</div>';
+    ).join('') + '</tbody></table>' : '<div class="mono-muted">No temperature sensors reported by this host.</div>';
 }
 
+// Process history scrubber.
+let scrubTimer = null;
+async function updateScrub() {
+  const scrub = document.getElementById('scrub');
+  const idx = parseInt(scrub.value, 10);
+  const point = histCache[idx];
+  const timeEl = document.getElementById('scrub-time');
+  if (!point) { timeEl.textContent = 'no data'; document.getElementById('scrub-procs').innerHTML = ''; return; }
+  const isLatest = idx >= histCache.length - 1;
+  timeEl.textContent = isLatest ? 'latest' : new Date(point.ts).toLocaleString();
+  document.getElementById('scrub-metrics').textContent =
+    'cpu ' + pct(point.cpu_percent) + '%   memory ' + pct(point.mem_percent) + '%';
+  try {
+    const snap = await api('/api/ui/nodes/' + SID + '/snapshot?ts=' + encodeURIComponent(point.ts));
+    if (snap) document.getElementById('scrub-procs').innerHTML = procTable(snap.processes);
+  } catch (e) {}
+}
+
+document.getElementById('scrub').addEventListener('input', () => {
+  scrubbing = true;
+  const scrub = document.getElementById('scrub');
+  const timeEl = document.getElementById('scrub-time');
+  const point = histCache[parseInt(scrub.value, 10)];
+  if (point) timeEl.textContent = new Date(point.ts).toLocaleString();
+  clearTimeout(scrubTimer);
+  scrubTimer = setTimeout(updateScrub, 150);
+});
+document.getElementById('scrub').addEventListener('change', () => {
+  // Resume live-follow only if the slider is back at the latest point.
+  const scrub = document.getElementById('scrub');
+  scrubbing = parseInt(scrub.value, 10) < parseInt(scrub.max, 10);
+});
+
+document.getElementById('procs-toggle').addEventListener('click', () => {
+  showAllProcs = !showAllProcs;
+  renderProcs();
+});
+
 async function refresh() {
+  if (document.hidden) return;
   let data;
-  try { data = await api('/api/ui/nodes/' + SID + '?minutes=' + rangeMinutes); }
-  catch (e) { return; }
+  try { data = await api('/api/ui/nodes/' + SID + '?minutes=' + rangeMinutes); } catch (e) { return; }
   if (data) render(data);
 }
+window.__onVisible = refresh;
 
 document.getElementById('range').addEventListener('change', e => {
   rangeMinutes = parseInt(e.target.value, 10);
+  scrubbing = false;
   refresh();
 });
 
@@ -145,16 +203,19 @@ document.getElementById('rename-node').addEventListener('click', async () => {
   const trimmed = name.trim();
   if (!trimmed) { toast('Name cannot be empty'); return; }
   try {
-    await api('/api/ui/nodes/' + SID + '/rename', {
-      method: 'POST', body: JSON.stringify({ name: trimmed })
-    });
+    await api('/api/ui/nodes/' + SID + '/rename', { method: 'POST', body: JSON.stringify({ name: trimmed }) });
     toast('Node renamed');
     refresh();
   } catch (e) { toast(e.message); }
 });
 
 document.getElementById('delete-node').addEventListener('click', async () => {
-  if (!confirm('Delete this node and all its history? The agent on the host will need to be uninstalled separately.')) return;
+  const ok = await confirmModal({
+    title: 'Delete node',
+    message: 'Delete this node and all its history? The agent on the host must be uninstalled separately or it will reappear.',
+    confirmText: 'Delete node', danger: true,
+  });
+  if (!ok) return;
   await api('/api/ui/nodes/' + SID, { method: 'DELETE' });
   location = '/nodes';
 });

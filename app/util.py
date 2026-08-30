@@ -67,6 +67,22 @@ def human_bytes(n):
     return f"{n:.1f} EB"
 
 
+def primary_ip(latest):
+    """Best-effort primary address of a node from its reported interfaces."""
+    latest = latest or {}
+    v6 = None
+    for nic in latest.get("net_interfaces") or []:
+        for a in nic.get("addresses") or []:
+            if ":" in a:
+                if v6 is None and not a.startswith("::1") and not a.startswith("fe80"):
+                    v6 = a
+                continue
+            if a.startswith("127.") or a == "0.0.0.0":
+                continue
+            return a
+    return v6
+
+
 def human_uptime(seconds):
     if not seconds:
         return "-"

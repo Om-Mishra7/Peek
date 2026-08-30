@@ -19,20 +19,29 @@ function expiryText(t) {
   return new Date(t.expires_at).toLocaleDateString();
 }
 
-function row(t) {
-  return '<tr>' +
-    '<td>' + (t.label ? esc(t.label) : '<span class="mono-muted">-</span>') + '</td>' +
-    '<td>' + (t.type === 'one_time' ? 'one-time' : 'reusable') + '</td>' +
-    '<td>' + usageText(t) + '</td>' +
-    '<td>' + expiryText(t) + '</td>' +
-    '<td><span class="badge ' + t.status + '">' + t.status + '</span></td>' +
-    '<td><div class="cmd"><code id="cmd-' + t.id + '">' + esc(t.install_cmd) + '</code>' +
-      '<button class="ghost small" onclick="copyText(document.getElementById(\'cmd-' + t.id + '\').textContent)">copy</button></div></td>' +
-    '<td class="row" style="gap:6px;justify-content:flex-end;">' +
+function card(t) {
+  const meta = [
+    (t.type === 'one_time' ? 'one-time' : 'reusable'),
+    'used ' + usageText(t),
+    'expires ' + expiryText(t)
+  ].join('  &middot;  ');
+  return '<div class="card" style="margin-bottom:10px;">' +
+    '<div class="row" style="align-items:flex-start;">' +
+      '<div>' +
+        '<div style="font-weight:600;">' + (t.label ? esc(t.label) : 'Untitled token') +
+          '  <span class="mono-muted" style="font-weight:400;font-size:11px;">' + esc(t.token) + '</span></div>' +
+        '<div class="mono-muted" style="font-size:11px;margin-top:3px;">' + meta + '</div>' +
+      '</div>' +
+      '<div class="spacer"></div>' +
+      '<span class="badge ' + t.status + '">' + t.status + '</span>' +
+    '</div>' +
+    '<div class="cmd" style="margin-top:12px;"><code id="cmd-' + t.id + '">' + esc(t.install_cmd) + '</code>' +
+      '<button class="ghost small" onclick="copyText(document.getElementById(\'cmd-' + t.id + '\').textContent)">copy</button></div>' +
+    '<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px;">' +
       (t.status === 'active' ? '<button class="ghost small" data-revoke="' + t.id + '">revoke</button>' : '') +
       '<button class="danger small" data-delete="' + t.id + '">delete</button>' +
-    '</td>' +
-  '</tr>';
+    '</div>' +
+  '</div>';
 }
 
 async function load() {
@@ -41,9 +50,9 @@ async function load() {
   if (!data) return;
   const rows = document.getElementById('rows');
   if (data.tokens.length === 0) {
-    rows.innerHTML = '<tr><td colspan="7"><div class="empty" style="border:none;">No tokens yet. Create one above.</div></td></tr>';
+    rows.innerHTML = '<div class="empty">No tokens yet. Create one above.</div>';
   } else {
-    rows.innerHTML = data.tokens.map(row).join('');
+    rows.innerHTML = data.tokens.map(card).join('');
   }
   rows.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
     await api('/api/ui/tokens/' + b.dataset.revoke + '/revoke', { method: 'POST' });

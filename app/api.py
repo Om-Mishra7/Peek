@@ -54,10 +54,29 @@ def register():
     static_info = data.get("static_info") or {}
     hostname = (data.get("hostname") or static_info.get("hostname") or "unknown").strip()
     name = (data.get("name") or "").strip() or hostname
+    mid = static_info.get("machine_id")
+    ts = now_utc()
+
+    # Deduplicate: a re-install on the same machine (same machine-id, or same
+    # hostname as a fallback) reuses the existing node instead of creating a
+    # duplicate. The agent adopts the existing identity.
+    dedup = {"machine_id": mid} if mid else {"hostname": hostname}
+    existing = db.servers.find_one(dedup)
+    if existing:
+        db.servers.update_one(
+            {"_id": existing["_id"]},
+            {"$set": {"last_seen": ts, "token": token, "static_info": static_info,
+                      "hostname": hostname, "machine_id": mid}},
+        )
+        interval = int(get_settings().get("interval", Config.DEFAULT_INTERVAL))
+        return jsonify({
+            "server_id": existing["server_id"],
+            "agent_key": existing["agent_key"],
+            "interval": interval,
+        })
 
     server_id = unique_token(db.servers, field="server_id", nbytes=16)
     agent_key = gen_token(24)
-    ts = now_utc()
 
     db.servers.insert_one(
         {
@@ -65,6 +84,7 @@ def register():
             "agent_key": agent_key,
             "name": name,
             "hostname": hostname,
+            "machine_id": mid,
             "token": token,
             "static_info": static_info,
             "latest": {},
@@ -110,7 +130,8 @@ def telemetry():
         update["static_info"] = static_info
     db.servers.update_one({"server_id": server_id}, {"$set": update})
 
-    # Store a compact record for historical graphs.
+    # Store a compact record for historical graphs, plus a small process
+    # snapshot so past CPU/memory usage can be traced back per process.
     db.telemetry.insert_one(
         {
             "server_id": server_id,
@@ -120,6 +141,10 @@ def telemetry():
             "disk_percent": metrics.get("disk_percent"),
             "net_sent_rate": metrics.get("net_sent_rate"),
             "net_recv_rate": metrics.get("net_recv_rate"),
+            "disk_read_rate": metrics.get("disk_read_rate"),
+            "disk_write_rate": metrics.get("disk_write_rate"),
+            "load1": (metrics.get("load") or [None])[0],
+            "top_processes": (metrics.get("top_processes") or [])[:8],
         }
     )
 

@@ -17,23 +17,34 @@
 
 <div class="grid-2">
   <div class="card">
-    <div class="chart-head"><span class="c-title">cpu utilisation %</span><span class="c-cur" id="cpu-cur">-</span></div>
+    <div class="chart-head"><span class="c-title">cpu utilisation %<span class="info" title="Percent of total CPU capacity in use across all cores. 100% means every core is fully busy.">i</span></span><span class="c-cur" id="cpu-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="cpu-chart"></canvas></div>
   </div>
   <div class="card">
-    <div class="chart-head"><span class="c-title">memory utilisation %</span><span class="c-cur" id="mem-cur">-</span></div>
+    <div class="chart-head"><span class="c-title">memory utilisation %<span class="info" title="Percent of physical RAM in use. High sustained values mean the host is under memory pressure.">i</span></span><span class="c-cur" id="mem-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="mem-chart"></canvas></div>
   </div>
 </div>
 <div class="grid-2">
   <div class="card">
-    <div class="chart-head"><span class="c-title">network throughput</span><span class="c-cur" id="net-cur">-</span></div>
+    <div class="chart-head"><span class="c-title">network throughput<span class="info" title="Bytes per second in and out across all network interfaces. Green is received (in), blue is sent (out).">i</span></span><span class="c-cur" id="net-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="net-chart"></canvas></div>
     <div class="hint">green: received &middot; blue: sent</div>
   </div>
   <div class="card">
-    <div class="chart-head"><span class="c-title">disk utilisation %</span><span class="c-cur" id="disk-cur">-</span></div>
+    <div class="chart-head"><span class="c-title">disk i/o<span class="info" title="Bytes per second read from and written to disk. Green is read, blue is write. Spikes indicate heavy disk activity.">i</span></span><span class="c-cur" id="diskio-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="diskio-chart"></canvas></div>
+    <div class="hint">green: read &middot; blue: write</div>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">disk utilisation %<span class="info" title="Percent of total disk space used across mounted filesystems. Near 100% risks the host running out of space.">i</span></span><span class="c-cur" id="disk-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="disk-chart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">load average<span class="info" title="Run-queue length averaged over 1, 5 and 15 minutes. As a rule of thumb, a value above your core count means tasks are waiting.">i</span></span><span class="c-cur" id="load-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="load-chart"></canvas></div>
   </div>
 </div>
 
@@ -52,28 +63,47 @@
   </label>
 </div>
 
+<details class="section" open>
+  <summary>process history &mdash; trace back <span class="info" title="Drag the slider to a past moment to see which processes were using CPU and memory then. Useful for tracing a spike back to its cause.">i</span><span class="chev">&rsaquo;</span></summary>
+  <div class="body">
+    <div class="row" style="gap:12px;">
+      <input type="range" id="scrub" min="0" max="0" value="0" step="1" style="flex:1;" />
+      <span class="mono-muted" id="scrub-time" style="min-width:170px;text-align:right;">latest</span>
+    </div>
+    <div class="mono-muted" id="scrub-metrics" style="font-size:11px;margin:8px 0;"></div>
+    <div id="scrub-procs"></div>
+  </div>
+</details>
+
 <details class="section">
-  <summary>hardware <span class="chev">&rsaquo;</span></summary>
+  <summary>hardware <span class="info" title="Static facts about the host: OS, kernel, CPU model, core counts, memory, primary IP address and when it was first and last seen.">i</span><span class="chev">&rsaquo;</span></summary>
   <div class="body"><div class="kv" id="hw"></div></div>
 </details>
 
 <details class="section">
-  <summary>disks <span class="chev">&rsaquo;</span></summary>
+  <summary>disks <span class="info" title="Each mounted filesystem with its device, type, used and total space, and usage percent.">i</span><span class="chev">&rsaquo;</span></summary>
   <div class="body"><div id="disks"></div></div>
 </details>
 
 <details class="section">
-  <summary>network interfaces <span class="chev">&rsaquo;</span></summary>
+  <summary>network interfaces <span class="info" title="Every network interface with its addresses, link state, negotiated speed and MTU.">i</span><span class="chev">&rsaquo;</span></summary>
   <div class="body"><div id="nics"></div></div>
 </details>
 
 <details class="section">
-  <summary>top processes <span class="chev">&rsaquo;</span></summary>
-  <div class="body"><div id="procs"></div></div>
+  <summary>processes <span class="info" title="Processes currently running, sorted by CPU then memory. Use show all to see the full list.">i</span><span class="chev">&rsaquo;</span></summary>
+  <div class="body">
+    <div id="procs"></div>
+    <div class="row" style="margin-top:12px;">
+      <button class="ghost small" id="procs-toggle" style="display:none;">show all</button>
+      <span class="spacer"></span>
+      <span class="mono-muted" id="procs-count" style="font-size:11px;"></span>
+    </div>
+  </div>
 </details>
 
 <details class="section">
-  <summary>temperatures <span class="chev">&rsaquo;</span></summary>
+  <summary>temperatures <span class="info" title="Readings from the host's temperature sensors, if it exposes any (many virtual machines do not).">i</span><span class="chev">&rsaquo;</span></summary>
   <div class="body"><div id="temps"></div></div>
 </details>
 

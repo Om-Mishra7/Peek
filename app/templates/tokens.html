@@ -48,14 +48,10 @@
   </div>
 </div>
 
-<div class="card" style="padding:0;">
-  <table>
-    <thead>
-      <tr><th>label</th><th>type</th><th>usage</th><th>expires</th><th>status</th><th>install command</th><th></th></tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
+<div class="row" style="margin:6px 0 12px;">
+  <span class="sub mono-muted">your tokens</span>
 </div>
+<div id="rows"></div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/tokens.js') }}"></script>

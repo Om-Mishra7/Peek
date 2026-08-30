@@ -71,6 +71,19 @@ def cpu_model():
     return platform.processor() or "unknown"
 
 
+def machine_id():
+    """A stable per-machine identifier so re-installs map to the same node."""
+    for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                val = fh.read().strip()
+                if val:
+                    return val
+        except OSError:
+            continue
+    return None
+
+
 def os_pretty():
     try:
         info = {}
@@ -89,6 +102,7 @@ def collect_static():
     swap = psutil.swap_memory()
     return {
         "hostname": socket.gethostname(),
+        "machine_id": machine_id(),
         "os_name": platform.system(),
         "os_pretty": os_pretty(),
         "kernel": platform.release(),
@@ -109,6 +123,8 @@ class Collector:
     def __init__(self):
         self._last_net = None
         self._last_time = None
+        self._last_disk = None
+        self._last_disk_time = None
 
     def net_rates(self):
         counters = psutil.net_io_counters()
@@ -122,6 +138,26 @@ class Collector:
         self._last_net = counters
         self._last_time = now
         return counters, sent_rate, recv_rate
+
+    def disk_io_rates(self):
+        try:
+            counters = psutil.disk_io_counters()
+        except Exception:
+            counters = None
+        now = time.time()
+        read_rate = write_rate = 0.0
+        read_bytes = write_bytes = 0
+        if counters is not None:
+            read_bytes = counters.read_bytes
+            write_bytes = counters.write_bytes
+            if self._last_disk is not None:
+                dt = now - self._last_disk_time
+                if dt > 0:
+                    read_rate = max(0.0, (counters.read_bytes - self._last_disk.read_bytes) / dt)
+                    write_rate = max(0.0, (counters.write_bytes - self._last_disk.write_bytes) / dt)
+            self._last_disk = counters
+            self._last_disk_time = now
+        return read_bytes, write_bytes, read_rate, write_rate
 
     def disks(self):
         out = []
@@ -162,7 +198,7 @@ class Collector:
             })
         return out
 
-    def top_processes(self, limit=10):
+    def top_processes(self, limit=None):
         procs = []
         for p in psutil.process_iter(["pid", "name", "username", "cpu_percent", "memory_percent"]):
             info = p.info
@@ -174,7 +210,9 @@ class Collector:
                 "mem": round(info.get("memory_percent") or 0, 1),
             })
         procs.sort(key=lambda x: (x["cpu"], x["mem"]), reverse=True)
-        return procs[:limit]
+        # Return the full list (capped) so the UI can offer "show all"; the server
+        # keeps only a small slice in history.
+        return procs[:limit] if limit else procs[:250]
 
     def temps(self):
         out = []
@@ -201,6 +239,7 @@ class Collector:
         swap = psutil.swap_memory()
         counters, sent_rate, recv_rate = self.net_rates()
         disks, disk_total, disk_used, disk_pct = self.disks()
+        disk_read_bytes, disk_write_bytes, disk_read_rate, disk_write_rate = self.disk_io_rates()
 
         try:
             load = list(os.getloadavg())
@@ -224,7 +263,12 @@ class Collector:
             "disks": disks,
             "disk_total": disk_total,
             "disk_used": disk_used,
+            "disk_free": disk_total - disk_used,
             "disk_percent": round(disk_pct, 1),
+            "disk_read_bytes": disk_read_bytes,
+            "disk_write_bytes": disk_write_bytes,
+            "disk_read_rate": round(disk_read_rate, 1),
+            "disk_write_rate": round(disk_write_rate, 1),
             "net_bytes_sent": counters.bytes_sent,
             "net_bytes_recv": counters.bytes_recv,
             "net_sent_rate": round(sent_rate, 1),
@@ -274,6 +318,7 @@ def main():
     psutil.cpu_percent(interval=None)
     psutil.cpu_percent(interval=None, percpu=True)
     collector.net_rates()
+    collector.disk_io_rates()
     time.sleep(1)
 
     base = cfg["base_url"].rstrip("/") + "/api/v1/telemetry"

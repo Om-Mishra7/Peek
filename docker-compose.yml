@@ -12,6 +12,11 @@ services:
       retries: 5
     # MongoDB is not published to the host by default; only the web service reaches it.
 
+  redis:
+    image: redis:7-alpine
+    container_name: peek-redis
+    restart: unless-stopped
+
   web:
     build: .
     container_name: peek-web
@@ -22,6 +27,7 @@ services:
     environment:
       PEEK_MONGO_URI: ${PEEK_MONGO_URI:-mongodb://mongo:27017}
       PEEK_MONGO_DB: ${PEEK_MONGO_DB:-peek}
+      PEEK_REDIS_URL: ${PEEK_REDIS_URL:-redis://redis:6379/0}
       PEEK_SECRET_KEY: ${PEEK_SECRET_KEY:-change-me}
       PEEK_ADMIN_PASSWORD: ${PEEK_ADMIN_PASSWORD:-}
       PEEK_RETENTION_DAYS: ${PEEK_RETENTION_DAYS:-7}

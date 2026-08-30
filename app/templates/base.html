@@ -36,6 +36,15 @@
 
   {% include "_coffee.html" %}
 
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="text-align:left;">
+      <h3 data-confirm-title>Confirm</h3>
+      <p data-confirm-message></p>
+      <button data-confirm-ok class="btn" style="width:100%;">Confirm</button>
+      <button data-confirm-cancel class="ghost" style="width:100%;margin-top:10px;">Cancel</button>
+    </div>
+  </div>
+
   <script src="{{ url_for('static', filename='js/common.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>

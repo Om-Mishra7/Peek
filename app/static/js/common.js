@@ -29,6 +29,14 @@ function toggleTheme() {
   applyThemeIcon();
 }
 
+// Pages register a callback to run when the tab becomes visible again, so
+// polling can pause while hidden and refresh immediately on return.
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && typeof window.__onVisible === 'function') {
+    try { window.__onVisible(); } catch (e) {}
+  }
+});
+
 document.addEventListener('DOMContentLoaded', function () {
   applyThemeIcon();
   // Buy me a coffee modal wiring.
@@ -39,6 +47,31 @@ document.addEventListener('DOMContentLoaded', function () {
   if (close && modal) close.addEventListener('click', function () { modal.classList.remove('open'); });
   if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('open'); });
 });
+
+// Themed confirmation dialog. Returns a promise resolving to true/false.
+function confirmModal(opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var overlay = document.getElementById('confirm-modal');
+    if (!overlay) { resolve(window.confirm(opts.message || 'Are you sure?')); return; }
+    overlay.querySelector('[data-confirm-title]').textContent = opts.title || 'Confirm';
+    overlay.querySelector('[data-confirm-message]').textContent = opts.message || '';
+    var ok = overlay.querySelector('[data-confirm-ok]');
+    var cancel = overlay.querySelector('[data-confirm-cancel]');
+    ok.textContent = opts.confirmText || 'Confirm';
+    ok.className = (opts.danger ? 'danger' : 'btn');
+    ok.style.width = '100%';
+    function done(v) {
+      overlay.classList.remove('open');
+      ok.onclick = null; cancel.onclick = null; overlay.onclick = null;
+      resolve(v);
+    }
+    ok.onclick = function () { done(true); };
+    cancel.onclick = function () { done(false); };
+    overlay.onclick = function (e) { if (e.target === overlay) done(false); };
+    overlay.classList.add('open');
+  });
+}
 
 function pad(n) { return String(n).padStart(2, '0'); }
 

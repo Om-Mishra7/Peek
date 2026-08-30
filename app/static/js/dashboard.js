@@ -7,13 +7,21 @@ function nodeCard(n, warn) {
   const cpuCls = barClass(n.cpu_percent);
   const memCls = barClass(n.mem_percent);
   const warning = n.state === 'warning';
+  const meta = [
+    n.ip ? escapeHtml(n.ip) : escapeHtml(n.hostname || ''),
+    (n.cores || '?') + ' vCPU',
+    humanBytes(n.mem_total)
+  ].join(' &middot; ');
   return '' +
     '<div class="node-card ' + (warning ? 'warning' : '') + '" onclick="location=\'/nodes/' + n.server_id + '\'">' +
       '<div class="nc-head">' +
         '<span class="nc-name">' + escapeHtml(n.name) + '</span>' +
-        '<span class="badge ' + n.state + '"><span class="dot ' + n.state + '"></span> ' + n.state + '</span>' +
+        '<span class="row" style="gap:8px;">' +
+          '<button class="ghost small" title="Rename" onclick="event.stopPropagation();renameNode(\'' + n.server_id + '\',\'' + escapeAttr(n.name) + '\')">rename</button>' +
+          '<span class="badge ' + n.state + '"><span class="dot ' + n.state + '"></span> ' + n.state + '</span>' +
+        '</span>' +
       '</div>' +
-      '<div class="nc-host">' + escapeHtml(n.hostname || '') + ' &middot; ' + (n.cores || '?') + ' vCPU &middot; ' + humanBytes(n.mem_total) + '</div>' +
+      '<div class="nc-host">' + meta + '</div>' +
       '<div class="nc-metrics">' +
         metric('cpu', n.cpu_percent, cpuCls) +
         metric('mem', n.mem_percent, memCls) +
@@ -34,8 +42,22 @@ function escapeHtml(s) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
+function escapeAttr(s) { return String(s == null ? '' : s).replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+async function renameNode(id, current) {
+  const name = prompt('Rename this node:', current);
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast('Name cannot be empty'); return; }
+  try {
+    await api('/api/ui/nodes/' + id + '/rename', { method: 'POST', body: JSON.stringify({ name: trimmed }) });
+    toast('Node renamed');
+    refresh();
+  } catch (e) { toast(e.message); }
+}
 
 async function refresh() {
+  if (document.hidden) return;
   let data;
   try { data = await api('/api/ui/overview'); } catch (e) { return; }
   if (!data) return;
@@ -44,9 +66,11 @@ async function refresh() {
     statCard('nodes', t.online_nodes + ' <small>/ ' + t.total_nodes + ' online</small>', '') +
     statCard('total vcpu', t.total_cores, 'cores') +
     statCard('total memory', t.total_memory_h, '') +
-    statCard('total disk', t.total_disk_h, '') +
+    statCard('available storage', t.total_disk_free_h, 'of ' + t.total_disk_h) +
     statCard('agg cpu', t.agg_cpu + '%', 'across online') +
-    statCard('agg memory', t.agg_mem + '%', t.used_memory_h);
+    statCard('agg memory', t.agg_mem + '%', t.used_memory_h) +
+    statCard('bandwidth', t.net_in_h + ' <small>in</small>', t.net_out_h + ' out') +
+    statCard('disk i/o', t.disk_read_h + ' <small>read</small>', t.disk_write_h + ' write');
 
   const grid = document.getElementById('node-grid');
   if (data.nodes.length === 0) {
@@ -57,5 +81,39 @@ async function refresh() {
   document.getElementById('last-update').textContent = 'updated just now';
 }
 
+// Fleet trend charts.
+let ovRange = 60;
+const G = '#34d399', B = '#3b82f6';
+function tsMs2(iso) { return new Date(iso).getTime(); }
+
+async function refreshCharts() {
+  if (document.hidden) return;
+  let data;
+  try { data = await api('/api/ui/overview/history?minutes=' + ovRange); } catch (e) { return; }
+  if (!data) return;
+  const h = data.history || [];
+  const at = (k) => h.map(p => ({ ts: tsMs2(p.ts), v: p[k] || 0 }));
+  drawChart(document.getElementById('ov-cpu'), [{ points: at('cpu'), color: G }], { yMax: 100 });
+  drawChart(document.getElementById('ov-mem'), [{ points: at('mem'), color: G }], { yMax: 100 });
+  drawChart(document.getElementById('ov-net'), [
+    { points: at('net_in'), color: G }, { points: at('net_out'), color: B, fill: 'rgba(59,130,246,0.06)' }], {});
+  drawChart(document.getElementById('ov-diskio'), [
+    { points: at('disk_read'), color: G }, { points: at('disk_write'), color: B, fill: 'rgba(59,130,246,0.06)' }], {});
+  const last = h[h.length - 1] || {};
+  document.getElementById('ov-cpu-cur').textContent = (last.cpu || 0) + '%';
+  document.getElementById('ov-mem-cur').textContent = (last.mem || 0) + '%';
+  document.getElementById('ov-net-cur').textContent = humanBytes(last.net_in) + '/s in  ' + humanBytes(last.net_out) + '/s out';
+  document.getElementById('ov-diskio-cur').textContent = humanBytes(last.disk_read) + '/s r  ' + humanBytes(last.disk_write) + '/s w';
+}
+
+document.getElementById('ov-range').addEventListener('change', e => {
+  ovRange = parseInt(e.target.value, 10);
+  refreshCharts();
+});
+window.addEventListener('resize', refreshCharts);
+
+window.__onVisible = function () { refresh(); refreshCharts(); };
 refresh();
+refreshCharts();
 setInterval(refresh, 3000);
+setInterval(refreshCharts, 15000);

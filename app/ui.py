@@ -1,5 +1,5 @@
 """Web UI: dashboard, node views, token and settings management, JSON feeds."""
-from datetime import timedelta
+from datetime import timedelta, datetime
 from functools import wraps
 
 from bson import ObjectId
@@ -15,6 +15,7 @@ from flask import (
 )
 
 from .config import Config
+from .cache import cache_get, cache_set
 from .db import get_db, get_settings
 from .util import (
     now_utc,
@@ -24,6 +25,7 @@ from .util import (
     is_online,
     human_bytes,
     human_uptime,
+    primary_ip,
     as_aware,
 )
 
@@ -118,6 +120,7 @@ def _summarise(server, interval):
         "mem_total": static.get("total_memory_bytes"),
         "uptime": human_uptime(latest.get("uptime_seconds")),
         "os": static.get("os_pretty"),
+        "ip": primary_ip(latest),
         "last_seen": last_seen.isoformat() if last_seen else None,
     }
 
@@ -129,16 +132,22 @@ def overview():
     interval = int(get_settings().get("interval", Config.DEFAULT_INTERVAL))
     servers = list(db.servers.find())
 
-    summaries = [_summarise(s, interval) for s in servers]
+    # Sort by name so the list does not reshuffle between refreshes.
+    summaries = sorted(
+        (_summarise(s, interval) for s in servers),
+        key=lambda n: (n.get("name") or "").lower(),
+    )
 
     total_nodes = len(servers)
     online_nodes = sum(1 for s in servers if is_online(s, interval))
     total_cores = 0
     total_mem = 0
     total_disk = 0
+    total_disk_free = 0
     used_mem = 0
     cpu_load_sum = 0.0
     online_for_cpu = 0
+    net_in = net_out = disk_read = disk_write = 0.0
 
     for s in servers:
         static = s.get("static_info") or {}
@@ -146,10 +155,15 @@ def overview():
         total_cores += static.get("cpu_cores") or 0
         total_mem += static.get("total_memory_bytes") or 0
         total_disk += latest.get("disk_total") or 0
+        total_disk_free += latest.get("disk_free") or 0
         if is_online(s, interval):
             used_mem += latest.get("mem_used") or 0
             cpu_load_sum += latest.get("cpu_percent") or 0
             online_for_cpu += 1
+            net_in += latest.get("net_recv_rate") or 0
+            net_out += latest.get("net_sent_rate") or 0
+            disk_read += latest.get("disk_read_rate") or 0
+            disk_write += latest.get("disk_write_rate") or 0
 
     agg_cpu = round(cpu_load_sum / online_for_cpu, 1) if online_for_cpu else 0
     agg_mem = round((used_mem / total_mem * 100), 1) if total_mem else 0
@@ -165,14 +179,86 @@ def overview():
                 "total_memory_h": human_bytes(total_mem),
                 "total_disk": total_disk,
                 "total_disk_h": human_bytes(total_disk),
+                "total_disk_free": total_disk_free,
+                "total_disk_free_h": human_bytes(total_disk_free),
                 "agg_cpu": agg_cpu,
                 "agg_mem": agg_mem,
                 "used_memory_h": human_bytes(used_mem),
+                "net_in_rate": net_in,
+                "net_out_rate": net_out,
+                "net_in_h": human_bytes(net_in) + "/s",
+                "net_out_h": human_bytes(net_out) + "/s",
+                "disk_read_rate": disk_read,
+                "disk_write_rate": disk_write,
+                "disk_read_h": human_bytes(disk_read) + "/s",
+                "disk_write_h": human_bytes(disk_write) + "/s",
             },
             "nodes": summaries,
             "warn_threshold": Config.WARN_THRESHOLD,
         }
     )
+
+
+def _cached_aggregate(db, match, minutes, key):
+    """Cache the aggregated series (Redis if configured, else in-process) for
+    roughly one bucket, so repeated polls and multiple viewers do not recompute
+    it every time."""
+    bin_min = max(1, round(minutes / 90))
+    ttl = max(20, min(bin_min * 60 * 0.8, 1800))
+    ckey = "peek:agg:" + key
+    cached = cache_get(ckey)
+    if cached is not None:
+        return cached
+    data = _aggregate_history(db, match, minutes)
+    cache_set(ckey, data, ttl)
+    return data
+
+
+def _aggregate_history(db, match, minutes):
+    """Bucket telemetry into a fleet-wide time series for the dashboard graphs."""
+    bin_min = max(1, round(minutes / 90))
+    pipeline = [
+        {"$match": match},
+        {"$group": {
+            "_id": {"b": {"$dateTrunc": {"date": "$ts", "unit": "minute", "binSize": bin_min}},
+                    "s": "$server_id"},
+            "cpu": {"$avg": "$cpu_percent"}, "mem": {"$avg": "$mem_percent"},
+            "disk": {"$avg": "$disk_percent"},
+            "nin": {"$avg": "$net_recv_rate"}, "nout": {"$avg": "$net_sent_rate"},
+            "dr": {"$avg": "$disk_read_rate"}, "dw": {"$avg": "$disk_write_rate"},
+        }},
+        {"$group": {
+            "_id": "$_id.b",
+            "cpu": {"$avg": "$cpu"}, "mem": {"$avg": "$mem"}, "disk": {"$avg": "$disk"},
+            "nin": {"$sum": "$nin"}, "nout": {"$sum": "$nout"},
+            "dr": {"$sum": "$dr"}, "dw": {"$sum": "$dw"},
+        }},
+        {"$sort": {"_id": 1}},
+    ]
+    out = []
+    for r in db.telemetry.aggregate(pipeline):
+        out.append({
+            "ts": as_aware(r["_id"]).isoformat() if r.get("_id") else None,
+            "cpu": round(r.get("cpu") or 0, 1),
+            "mem": round(r.get("mem") or 0, 1),
+            "disk": round(r.get("disk") or 0, 1),
+            "net_in": r.get("nin") or 0,
+            "net_out": r.get("nout") or 0,
+            "disk_read": r.get("dr") or 0,
+            "disk_write": r.get("dw") or 0,
+        })
+    return out
+
+
+@ui_bp.route("/api/ui/overview/history")
+@login_required
+def overview_history():
+    db = get_db()
+    minutes = int(request.args.get("minutes", 60))
+    minutes = max(15, min(minutes, 60 * 24 * 30))
+    since = now_utc() - timedelta(minutes=minutes)
+    data = _cached_aggregate(db, {"ts": {"$gte": since}}, minutes, "global:%d" % minutes)
+    return jsonify({"history": data})
 
 
 @ui_bp.route("/api/ui/nodes/<server_id>")
@@ -188,9 +274,12 @@ def node_feed(server_id):
     minutes = max(5, min(minutes, 60 * 24 * 30))
     since = now_utc() - timedelta(minutes=minutes)
 
+    # Exclude the process snapshot from the graph feed to keep it light; the
+    # history scrubber fetches processes on demand via the snapshot endpoint.
     history = list(
         db.telemetry.find(
-            {"server_id": server_id, "ts": {"$gte": since}}, {"_id": 0}
+            {"server_id": server_id, "ts": {"$gte": since}},
+            {"_id": 0, "top_processes": 0},
         ).sort("ts", 1)
     )
     for h in history:
@@ -218,6 +307,7 @@ def node_feed(server_id):
                 "memory": human_bytes(static.get("total_memory_bytes")),
                 "swap": human_bytes(static.get("total_swap_bytes")),
                 "python": static.get("python_version"),
+                "ip": primary_ip(latest),
             },
             "latest": latest,
             "warn_threshold": Config.WARN_THRESHOLD,
@@ -228,6 +318,34 @@ def node_feed(server_id):
                 "mem_total_h": human_bytes(static.get("total_memory_bytes")),
                 "uptime_h": human_uptime(latest.get("uptime_seconds")),
             },
+        }
+    )
+
+
+@ui_bp.route("/api/ui/nodes/<server_id>/snapshot")
+@login_required
+def node_snapshot(server_id):
+    """Return the process snapshot captured at (or just before) a timestamp."""
+    db = get_db()
+    if not db.servers.find_one({"server_id": server_id}, {"_id": 1}):
+        return jsonify({"error": "not found"}), 404
+    ts_arg = request.args.get("ts")
+    query = {"server_id": server_id}
+    if ts_arg:
+        try:
+            target = datetime.fromisoformat(ts_arg.replace("Z", "+00:00"))
+            query["ts"] = {"$lte": target}
+        except ValueError:
+            pass
+    doc = db.telemetry.find_one(query, sort=[("ts", -1)])
+    if not doc:
+        return jsonify({"processes": [], "ts": None})
+    return jsonify(
+        {
+            "ts": as_aware(doc.get("ts")).isoformat() if doc.get("ts") else None,
+            "cpu_percent": doc.get("cpu_percent"),
+            "mem_percent": doc.get("mem_percent"),
+            "processes": doc.get("top_processes") or [],
         }
     )
 

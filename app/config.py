@@ -5,6 +5,9 @@ import os
 class Config:
     MONGO_URI = os.environ.get("PEEK_MONGO_URI", "mongodb://mongo:27017")
     MONGO_DB = os.environ.get("PEEK_MONGO_DB", "peek")
+
+    # Optional Redis for caching aggregate dashboard queries. Empty = in-memory.
+    REDIS_URL = os.environ.get("PEEK_REDIS_URL", "")
     SECRET_KEY = os.environ.get("PEEK_SECRET_KEY", "change-me")
     ADMIN_PASSWORD = os.environ.get("PEEK_ADMIN_PASSWORD", "")
 

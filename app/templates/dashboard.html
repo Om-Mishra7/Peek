@@ -8,6 +8,42 @@
 
 <div class="stat-grid" id="stats"></div>
 
+<div class="row" style="margin:4px 0 12px;">
+  <span class="sub mono-muted">fleet trends</span>
+  <div class="spacer"></div>
+  <label class="row" style="gap:6px;">
+    <span class="mono-muted" style="font-size:11px;">range</span>
+    <select id="ov-range" style="width:auto;">
+      <option value="60" selected>1h</option>
+      <option value="360">6h</option>
+      <option value="1440">24h</option>
+      <option value="10080">7d</option>
+    </select>
+  </label>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">avg cpu %<span class="info" title="Average CPU utilisation across all online nodes over time.">i</span></span><span class="c-cur" id="ov-cpu-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-cpu"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">avg memory %<span class="info" title="Average memory utilisation across all online nodes over time.">i</span></span><span class="c-cur" id="ov-mem-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-mem"></canvas></div>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">total network<span class="info" title="Combined network throughput across the fleet. Green in, blue out.">i</span></span><span class="c-cur" id="ov-net-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-net"></canvas></div>
+    <div class="hint">green: in &middot; blue: out</div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">total disk i/o<span class="info" title="Combined disk read and write throughput across the fleet. Green read, blue write.">i</span></span><span class="c-cur" id="ov-diskio-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-diskio"></canvas></div>
+    <div class="hint">green: read &middot; blue: write</div>
+  </div>
+</div>
+
 <div class="page-head" style="margin-top:8px;">
   <h1 style="font-size:13px;">nodes</h1>
   <span class="sub"><a href="{{ url_for('ui.tokens') }}">+ add a node</a></span>

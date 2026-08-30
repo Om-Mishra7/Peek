@@ -245,6 +245,14 @@ details.section .body { padding: 0 16px 16px; }
 .chart-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom: 4px; }
 .chart-head .c-title { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
 .chart-head .c-cur { font-size: 13px; }
+.info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--border-strong);
+  color: var(--muted); font-size: 9px; font-style: italic; margin-left: 6px;
+  cursor: help; vertical-align: middle; user-select: none;
+}
+.info:hover { color: var(--fg); border-color: #3a3a3a; }
+input[type=range] { accent-color: var(--green); }
 canvas.chart { width: 100%; height: 120px; display: block; }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
