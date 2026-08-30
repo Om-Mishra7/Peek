@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}peek - settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>settings</h1>
+  <span class="sub">instance configuration</span>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>data retention</h2>
+    <label class="field">
+      <span class="lbl">keep history for (days)</span>
+      <input type="number" id="retention_days" min="1" />
+    </label>
+    <div class="hint">Telemetry older than this is pruned automatically. Lower values save database space.</div>
+  </div>
+  <div class="card">
+    <h2>reporting</h2>
+    <label class="field">
+      <span class="lbl">agent report interval (seconds)</span>
+      <input type="number" id="interval" min="2" />
+    </label>
+    <div class="hint">Agents pick up the new interval on their next report. Lower values give finer graphs at the cost of more data.</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button id="save">save settings</button>
+    <div class="spacer"></div>
+    <span class="mono-muted" id="auth-state"></span>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>this deployment</h2>
+    <div class="kv">
+      <div class="k">servers managed</div><div class="v" id="stat-servers">-</div>
+      <div class="k">total installs</div><div class="v" id="stat-installs">-</div>
+      <div class="k">instance id</div><div class="v mono-muted" id="stat-instance">-</div>
+      <div class="k">version</div><div class="v" id="stat-version">-</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>usage &amp; privacy</h2>
+    <label class="row" style="gap:10px; cursor:pointer; margin-bottom:10px;">
+      <input type="checkbox" id="usage_reporting" style="width:auto;" />
+      <span>share anonymous usage</span>
+    </label>
+    <div class="hint" style="margin-top:0;">
+      When enabled, this deployment periodically sends only aggregate counts:
+      a random instance id, servers managed, total installs and version. No server
+      names, addresses or metrics ever leave your deployment. Turn this off to send
+      nothing.
+    </div>
+    <div class="kv" style="margin-top:12px;">
+      <div class="k">reports to</div><div class="v mono-muted" id="usage-endpoint">-</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>about</h2>
+  <div class="kv">
+    <div class="k">project</div><div class="v">peek &mdash; open-source server monitoring</div>
+    <div class="k">license</div><div class="v">MIT</div>
+    <div class="k">contact</div><div class="v"><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

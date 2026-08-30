@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}peek - overview{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>overview</h1>
+  <span class="sub" id="last-update">syncing...</span>
+</div>
+
+<div class="stat-grid" id="stats"></div>
+
+<div class="page-head" style="margin-top:8px;">
+  <h1 style="font-size:13px;">nodes</h1>
+  <span class="sub"><a href="{{ url_for('ui.tokens') }}">+ add a node</a></span>
+</div>
+<div id="node-grid" class="node-grid"></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

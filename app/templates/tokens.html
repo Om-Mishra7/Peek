@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}peek - tokens{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>install tokens</h1>
+  <span class="sub">tokens authorise a server to join your fleet</span>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>create token</h2>
+    <label class="field">
+      <span class="lbl">label (optional)</span>
+      <input type="text" id="label" placeholder="e.g. production web tier" />
+    </label>
+    <label class="field">
+      <span class="lbl">type</span>
+      <select id="type">
+        <option value="one_time">one-time (single install)</option>
+        <option value="reusable">reusable (multiple installs)</option>
+      </select>
+    </label>
+    <div id="reusable-opts" style="display:none;">
+      <div class="grid-2">
+        <label class="field">
+          <span class="lbl">device limit (blank = unlimited)</span>
+          <input type="number" id="max_devices" min="1" placeholder="e.g. 10" />
+        </label>
+        <label class="field">
+          <span class="lbl">expires in days (blank = never)</span>
+          <input type="number" id="expires_days" min="1" placeholder="e.g. 30" />
+        </label>
+      </div>
+    </div>
+    <button id="create">create token</button>
+    <div class="hint">A one-time token can register exactly one server. A reusable token can register up to its device limit until it expires.</div>
+  </div>
+
+  <div class="card">
+    <h2>how to add a server</h2>
+    <div class="hint" style="margin-top:0;">Create a token, then run its install command on any Linux server as root. The agent installs itself, registers, and starts reporting.</div>
+    <div style="margin-top:14px;" class="kv">
+      <div class="k">requires</div><div class="v">Linux, curl, sudo/root</div>
+      <div class="k">installs to</div><div class="v">/opt/peek, /etc/peek</div>
+      <div class="k">runs as</div><div class="v">systemd service peek-agent</div>
+      <div class="k">custom name</div><div class="v">append <span class="mono-muted">--name your-name</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="padding:0;">
+  <table>
+    <thead>
+      <tr><th>label</th><th>type</th><th>usage</th><th>expires</th><th>status</th><th>install command</th><th></th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/tokens.js') }}"></script>
+{% endblock %}

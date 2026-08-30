@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}peek - {{ name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 id="node-name">{{ name }}</h1>
+    <span class="sub" id="node-host"></span>
+  </div>
+  <div class="row">
+    <span class="badge" id="node-state"><span class="dot offline"></span> ...</span>
+    <button class="ghost small" onclick="location='/nodes'">back</button>
+  </div>
+</div>
+
+<div class="stat-grid" id="live-stats"></div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">cpu utilisation %</span><span class="c-cur" id="cpu-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="cpu-chart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">memory utilisation %</span><span class="c-cur" id="mem-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="mem-chart"></canvas></div>
+  </div>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="chart-head"><span class="c-title">network throughput</span><span class="c-cur" id="net-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="net-chart"></canvas></div>
+    <div class="hint">green: received &middot; blue: sent</div>
+  </div>
+  <div class="card">
+    <div class="chart-head"><span class="c-title">disk utilisation %</span><span class="c-cur" id="disk-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="disk-chart"></canvas></div>
+  </div>
+</div>
+
+<div class="row" style="margin:18px 0 12px;">
+  <span class="sub mono-muted">details</span>
+  <div class="spacer"></div>
+  <label class="row" style="gap:6px;">
+    <span class="mono-muted" style="font-size:11px;">range</span>
+    <select id="range" style="width:auto;">
+      <option value="15">15m</option>
+      <option value="60" selected>1h</option>
+      <option value="360">6h</option>
+      <option value="1440">24h</option>
+      <option value="10080">7d</option>
+    </select>
+  </label>
+</div>
+
+<details class="section">
+  <summary>hardware <span class="chev">&rsaquo;</span></summary>
+  <div class="body"><div class="kv" id="hw"></div></div>
+</details>
+
+<details class="section">
+  <summary>disks <span class="chev">&rsaquo;</span></summary>
+  <div class="body"><div id="disks"></div></div>
+</details>
+
+<details class="section">
+  <summary>network interfaces <span class="chev">&rsaquo;</span></summary>
+  <div class="body"><div id="nics"></div></div>
+</details>
+
+<details class="section">
+  <summary>top processes <span class="chev">&rsaquo;</span></summary>
+  <div class="body"><div id="procs"></div></div>
+</details>
+
+<details class="section">
+  <summary>temperatures <span class="chev">&rsaquo;</span></summary>
+  <div class="body"><div id="temps"></div></div>
+</details>
+
+<div class="card">
+  <div class="row">
+    <div>
+      <div class="mono-muted" style="font-size:11px;">danger zone</div>
+      <div>Remove this node and all of its history.</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="danger" id="delete-node">delete node</button>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.SERVER_ID = "{{ server_id }}";</script>
+<script src="{{ url_for('static', filename='js/node_detail.js') }}"></script>
+{% endblock %}

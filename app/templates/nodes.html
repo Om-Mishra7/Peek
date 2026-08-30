@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}peek - nodes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>nodes</h1>
+  <span class="sub"><a href="{{ url_for('ui.tokens') }}">+ add a node</a></span>
+</div>
+<div class="card" style="padding:0;">
+  <table>
+    <thead>
+      <tr>
+        <th>node</th><th>state</th><th>cpu</th><th>mem</th><th>disk</th>
+        <th>vcpu</th><th>memory</th><th>uptime</th><th>last seen</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/nodes.js') }}"></script>
+{% endblock %}

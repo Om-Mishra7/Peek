@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>peek - sign in</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="card">
+      <div class="brand" style="margin-bottom:18px;">
+        <span class="brand-mark" style="color:var(--green)">&gt;_</span>
+        <span class="brand-name">peek</span>
+      </div>
+      <form method="post">
+        <label class="field">
+          <span class="lbl">password</span>
+          <input type="password" name="password" autofocus autocomplete="current-password" />
+        </label>
+        {% if error %}<div class="warn-text" style="margin-bottom:12px;">{{ error }}</div>{% endif %}
+        <button type="submit" style="width:100%;">sign in</button>
+      </form>
+    </div>
+    <div class="hint" style="text-align:center;">peek &mdash; open-source server monitoring</div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Peek{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('ui.dashboard') }}">
+        <span class="brand-mark">&gt;_</span><span class="brand-name">peek</span>
+      </a>
+      <nav class="nav">
+        <a href="{{ url_for('ui.dashboard') }}" class="{{ 'active' if active=='dashboard' }}">overview</a>
+        <a href="{{ url_for('ui.nodes') }}" class="{{ 'active' if active=='nodes' }}">nodes</a>
+        <a href="{{ url_for('ui.tokens') }}" class="{{ 'active' if active=='tokens' }}">tokens</a>
+        <a href="{{ url_for('ui.settings_page') }}" class="{{ 'active' if active=='settings' }}">settings</a>
+      </nav>
+      <div class="topbar-right">
+        <span class="clock" id="clock">--:--:--</span>
+      </div>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">
+      <span>peek &mdash; open-source server monitoring</span>
+      <span>contact: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></span>
+    </footer>
+  </div>
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

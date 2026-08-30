@@ -1,0 +1,33 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: peek-mongo
+    restart: unless-stopped
+    volumes:
+      - peek-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # MongoDB is not published to the host by default; only the web service reaches it.
+
+  web:
+    build: .
+    container_name: peek-web
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PEEK_MONGO_URI: ${PEEK_MONGO_URI:-mongodb://mongo:27017}
+      PEEK_MONGO_DB: ${PEEK_MONGO_DB:-peek}
+      PEEK_SECRET_KEY: ${PEEK_SECRET_KEY:-change-me}
+      PEEK_ADMIN_PASSWORD: ${PEEK_ADMIN_PASSWORD:-}
+      PEEK_RETENTION_DAYS: ${PEEK_RETENTION_DAYS:-7}
+      PEEK_INTERVAL: ${PEEK_INTERVAL:-10}
+    ports:
+      - "${PEEK_PORT:-8080}:8080"
+
+volumes:
+  peek-mongo-data:
