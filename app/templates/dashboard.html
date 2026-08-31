@@ -88,5 +88,6 @@
 <div id="node-grid" class="node-grid"></div>
 {% endblock %}
 {% block scripts %}
+<script>window.__SSE_ENABLED = {{ sse_enabled|default(false)|tojson }};</script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 {% endblock %}

@@ -119,10 +119,7 @@ function renderNodes() {
     : '<div class="empty">No nodes match your filters.</div>';
 }
 
-async function refresh() {
-  if (document.hidden) return;
-  let data;
-  try { data = await api('/api/ui/overview'); } catch (e) { return; }
+function renderOverview(data) {
   if (!data) return;
   const t = data.totals;
   lastWarn = data.warn_threshold;
@@ -140,6 +137,23 @@ async function refresh() {
   lastNodes.forEach(n => { nodeMeta[n.server_id] = { name: n.name, hostname: n.hostname, ip: n.ip, state: n.state }; });
   renderNodes();
   document.getElementById('last-update').textContent = 'updated just now';
+}
+
+async function refresh() {
+  if (document.hidden) return;
+  let data;
+  try { data = await api('/api/ui/overview'); } catch (e) { return; }
+  renderOverview(data);
+}
+
+// Optional Server-Sent Events push (opt-in server-side). Polling stays as a
+// fallback so a dropped stream or an SSE-disabled server keeps working.
+function initStream() {
+  if (!window.__SSE_ENABLED || typeof EventSource === 'undefined') return;
+  try {
+    const es = new EventSource('/api/ui/stream');
+    es.onmessage = ev => { try { renderOverview(JSON.parse(ev.data)); } catch (e) {} };
+  } catch (e) { /* fall back to polling */ }
 }
 
 // ---- Fleet trend charts ----------------------------------------------------
@@ -498,3 +512,4 @@ applyLayout();
 refresh();
 refreshCharts();
 applyTimers();
+initStream();
