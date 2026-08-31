@@ -301,8 +301,20 @@ canvas.chart { width: 100%; height: 120px; display: block; }
   white-space: nowrap; display: flex; align-items: center; gap: 10px;
 }
 .cmd code { flex: 1; }
+/* The command box is always dark, so its buttons must stay light in both themes. */
+.cmd button.ghost, .cmd .btn.ghost { color: #ededed; border-color: #2a2a2a; }
+.cmd button.ghost:hover, .cmd .btn.ghost:hover { color: #fff; border-color: #3a3a3a; background: rgba(255,255,255,0.08); }
 
 .hint { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+
+/* Grouping label that separates stacks of settings cards into sections. */
+.section-label {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted);
+  font-weight: 600; margin: 28px 0 12px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.section-label:first-of-type { margin-top: 8px; }
+.section-label .lbl-sub { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted-2); margin-left: 8px; }
 .row { display:flex; gap: 10px; align-items: center; }
 .spacer { flex: 1; }
 .warn-text { color: var(--red); }
