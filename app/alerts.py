@@ -199,7 +199,12 @@ def send_email(api_key, from_addr, to_addr, subject, html):
         "https://api.resend.com/emails",
         data=payload,
         method="POST",
-        headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            # Resend's edge (error 1010) rejects requests without a User-Agent.
+            "User-Agent": "peek-alerts/1.0 (+https://github.com/Om-Mishra7/Peek)",
+        },
     )
     try:
         resp = urllib.request.urlopen(req, timeout=20)
