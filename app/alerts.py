@@ -15,7 +15,7 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from .config import Config
-from .util import now_utc, is_online, as_aware
+from .util import now_utc, is_online, as_aware, human_uptime
 
 
 # --------------------------------------------------------------------------- metrics
@@ -164,6 +164,7 @@ def public_cfg(cfg):
         "to_email": cfg.get("to_email") or "",
         "cooldown_min": int(cfg.get("cooldown_min") or 30),
         "notify_recovery": bool(cfg.get("notify_recovery")),
+        "notify_reboot": bool(cfg.get("notify_reboot")),
         "snooze_until": snooze_until,
         "snoozed": snoozed,
         "key_set": bool(key),
@@ -367,6 +368,54 @@ def _set_state(db, scope, server_id, metric, now, active):
     )
 
 
+def _reboot_check(db, scope, server_id, uptime, now, cooldown):
+    """Track a node's uptime; report a reboot when uptime jumps backwards.
+    Debounced per node by the cooldown. Returns True if this is a fresh reboot."""
+    key = {"_id": _state_id(scope, server_id, "__reboot")}
+    st = db.alert_state.find_one(key)
+    prev = st.get("uptime") if st else None
+    rebooted = prev is not None and uptime is not None and (uptime + 5) < prev
+    fire = False
+    if rebooted:
+        last = as_aware(st.get("last_fired")) if st else None
+        if (not last) or (now - last).total_seconds() >= cooldown:
+            fire = True
+    update = {"uptime": uptime}
+    if fire:
+        update["last_fired"] = now
+    db.alert_state.update_one(key, {"$set": update}, upsert=True)
+    return fire
+
+
+def _render_reboot_email(reboots):
+    rows = []
+    for srv in reboots:
+        name = srv.get("name") or srv.get("hostname") or srv.get("server_id")
+        up = human_uptime((srv.get("latest") or {}).get("uptime_seconds"))
+        rows.append(
+            "<tr>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;'>%s</td>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#dc2626;font-weight:700;'>restarted</td>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#9ca3af;'>up %s</td>"
+            "</tr>" % (name, up)
+        )
+    n = len(reboots)
+    intro = (
+        "<h1 style='margin:0 0 6px;font-size:18px;color:#111827;'>Node reboot</h1>"
+        "<p style='color:#6b7280;margin:0 0 18px;font-size:13px;'>"
+        "%d node%s came back with a reset uptime.</p>"
+    ) % (n, "s" if n != 1 else "")
+    table = (
+        "<table style='width:100%;border-collapse:collapse;font-size:13px;'>"
+        "<thead><tr>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>node</th>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>event</th>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>now</th>"
+        "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+    return _email_shell(intro, table)
+
+
 # --------------------------------------------------------------------------- evaluate
 def evaluate(db, cfg, servers, interval, scope):
     """Check each online node against its thresholds. Emails a digest of new/renewed
@@ -385,12 +434,18 @@ def evaluate(db, cfg, servers, interval, scope):
     now = now_utc()
     snoozed = _is_snoozed(cfg, now)
     notify_recovery = bool(cfg.get("notify_recovery"))
+    notify_reboot = bool(cfg.get("notify_reboot"))
     breaches = []
     recoveries = []
+    reboots = []
     for srv in servers:
         if not is_online(srv, interval):
             continue
         sid = srv.get("server_id")
+        if notify_reboot:
+            up = (srv.get("latest") or {}).get("uptime_seconds")
+            if _reboot_check(db, scope, sid, up, now, cooldown) and not snoozed:
+                reboots.append(srv)
         th = thresholds_for(cfg, sid)
         vals = metric_values(srv.get("latest"))
         for k in METRIC_KEYS:
@@ -422,3 +477,7 @@ def evaluate(db, cfg, servers, interval, scope):
         subject = "Peek recovered: %d metric%s back to normal" % (
             len(recoveries), "s" if len(recoveries) != 1 else "")
         send_email(key, frm, to, subject, _render_recovery_email(recoveries))
+    if reboots:
+        subject = "Peek: %d node reboot%s detected" % (
+            len(reboots), "s" if len(reboots) != 1 else "")
+        send_email(key, frm, to, subject, _render_reboot_email(reboots))

@@ -672,6 +672,7 @@ def alerts_save():
     except (TypeError, ValueError):
         cfg["cooldown_min"] = 30
     cfg["notify_recovery"] = bool(data.get("notify_recovery"))
+    cfg["notify_reboot"] = bool(data.get("notify_reboot"))
     if data.get("snooze_clear"):
         cfg["snooze_until"] = None
     elif data.get("snooze_minutes"):
@@ -703,14 +704,14 @@ def alerts_test():
     key = (data.get("api_key") or "").strip() or alerts.decrypt_secret(cfg.get("api_key_enc"))
     frm = (data.get("from_email") or cfg.get("from_email") or "").strip()
     to = (data.get("to_email") or cfg.get("to_email") or "").strip()
+    # Always answer 200 with an ok flag: a 5xx here can be swallowed and rewritten
+    # by an upstream proxy (e.g. Cloudflare), hiding the real Resend error.
     if not key:
-        return jsonify({"ok": False, "error": "No Resend API key set."}), 400
+        return jsonify({"ok": False, "error": "No Resend API key set."})
     if not frm or not to:
-        return jsonify({"ok": False, "error": "Set both a from and a recipient email."}), 400
+        return jsonify({"ok": False, "error": "Set both a from and a recipient email."})
     ok, msg = alerts.send_email(key, frm, to, "Peek test alert", alerts.test_email_html())
-    if ok:
-        return jsonify({"ok": True})
-    return jsonify({"ok": False, "error": msg}), 502
+    return jsonify({"ok": True}) if ok else jsonify({"ok": False, "error": msg})
 
 
 # ------------------------------------------------------------------------- export

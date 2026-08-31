@@ -97,6 +97,7 @@ document.getElementById('save').addEventListener('click', async () => {
       to_email: $('al-to').value.trim(),
       cooldown_min: $('al-cooldown').value,
       notify_recovery: $('al-recovery').checked,
+      notify_reboot: $('al-reboot').checked,
       defaults, nodes,
     };
     if (pendingSnoozeClear) body.snooze_clear = true;
@@ -122,6 +123,7 @@ document.getElementById('save').addEventListener('click', async () => {
     $('al-to').value = s.to_email || '';
     $('al-cooldown').value = s.cooldown_min || 30;
     $('al-recovery').checked = !!s.notify_recovery;
+    $('al-reboot').checked = !!s.notify_reboot;
     applyHint(s);
     applySnooze(s);
     buildTable();
@@ -156,11 +158,12 @@ document.getElementById('save').addEventListener('click', async () => {
     st.style.color = '';
     st.textContent = 'sending...';
     try {
-      await api('/api/ui/alerts/test', { method: 'POST', body: JSON.stringify({
+      const r = await api('/api/ui/alerts/test', { method: 'POST', body: JSON.stringify({
         api_key: $('al-key').value.trim(),
         from_email: $('al-from').value.trim(),
         to_email: $('al-to').value.trim(),
       }) });
+      if (r && r.ok === false) throw new Error(r.error || 'failed to send');
       st.style.color = 'var(--green)';
       st.textContent = 'sent ✓ — check your inbox';
       toast('Test email sent');
