@@ -1,4 +1,5 @@
 """Peek web service application factory."""
+import gzip as _gzip
 import json
 import threading
 import time
@@ -6,10 +7,10 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask
+from flask import Flask, request
 
 from .config import Config
-from .db import init_db, get_db, get_settings
+from .db import init_db, get_db, get_settings, ensure_telemetry_ttl
 from .util import collapse_duplicates
 
 
@@ -30,6 +31,12 @@ def _retention_worker():
             settings = get_settings()
             days = int(settings.get("retention_days", Config.DEFAULT_RETENTION_DAYS))
             days = max(1, days)
+            # Let MongoDB expire old telemetry via a TTL index; the delete_many
+            # below is only a backstop for clusters where TTL is unavailable.
+            try:
+                ensure_telemetry_ttl(days * 86400)
+            except Exception:
+                pass
             cutoff = datetime.now(timezone.utc) - timedelta(days=days)
             get_db().telemetry.delete_many({"ts": {"$lt": cutoff}})
         except Exception:
@@ -107,6 +114,29 @@ def create_app():
     @app.context_processor
     def inject_globals():
         return {"contact_email": Config.CONTACT_EMAIL, "bmc_id": Config.BMC_ID}
+
+    @app.after_request
+    def _etag_and_gzip(resp):
+        """Add ETag/304 for JSON GETs and gzip sizable JSON bodies. Best-effort."""
+        try:
+            ct = resp.content_type or ""
+            if resp.is_streamed or "application/json" not in ct:
+                return resp
+            if request.method == "GET":
+                resp.add_etag()
+                resp.make_conditional(request)
+            if resp.status_code == 200 and "gzip" in request.headers.get("Accept-Encoding", ""):
+                resp.headers.setdefault("Vary", "Accept-Encoding")
+                if "Content-Encoding" not in resp.headers:
+                    body = resp.get_data()
+                    if len(body) > 500:
+                        comp = _gzip.compress(body)
+                        if len(comp) < len(body):
+                            resp.set_data(comp)
+                            resp.headers["Content-Encoding"] = "gzip"
+        except Exception:
+            pass
+        return resp
 
     worker = threading.Thread(target=_retention_worker, daemon=True)
     worker.start()

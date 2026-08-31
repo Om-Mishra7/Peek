@@ -1,4 +1,5 @@
 """Web UI: dashboard, node views, token and settings management, JSON feeds."""
+import json as _json
 from datetime import timedelta, datetime
 from functools import wraps
 
@@ -12,6 +13,8 @@ from flask import (
     session,
     jsonify,
     abort,
+    Response,
+    stream_with_context,
 )
 
 from .config import Config
@@ -699,3 +702,40 @@ def alerts_test():
     if ok:
         return jsonify({"ok": True})
     return jsonify({"ok": False, "error": msg}), 502
+
+
+# ------------------------------------------------------------------------- export
+@ui_bp.route("/api/ui/export")
+@login_required
+def export_data():
+    """Stream a complete JSON export of this deployment's data (secrets redacted)."""
+    db = get_db()
+    raw = get_settings() or {}
+    settings = {k: v for k, v in raw.items() if k != "_id"}
+    if isinstance(settings.get("alerts"), dict):
+        alerts_copy = dict(settings["alerts"])
+        had_key = bool(alerts_copy.pop("api_key_enc", None))
+        alerts_copy["api_key_stored"] = had_key
+        settings["alerts"] = alerts_copy
+    servers = list(db.servers.find({}, {"_id": 0, "agent_key": 0}))
+
+    def generate():
+        yield '{"kind":"peek-export","version":%s,"exported_at":%s,' % (
+            _json.dumps(Config.VERSION), _json.dumps(now_utc().isoformat()))
+        yield '"settings":%s,' % _json.dumps(settings, default=str)
+        yield '"nodes":%s,' % _json.dumps(servers, default=str)
+        yield '"telemetry":['
+        first = True
+        for t in db.telemetry.find({}, {"_id": 0}).sort("ts", 1):
+            if t.get("ts") is not None:
+                t["ts"] = as_aware(t["ts"]).isoformat()
+            yield ("" if first else ",") + _json.dumps(t, default=str)
+            first = False
+        yield "]}"
+
+    fname = "peek-export-%s.json" % now_utc().strftime("%Y%m%d-%H%M%S")
+    return Response(
+        stream_with_context(generate()),
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=%s" % fname},
+    )

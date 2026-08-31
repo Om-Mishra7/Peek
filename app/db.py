@@ -52,6 +52,24 @@ def get_db():
     return _db
 
 
+def ensure_telemetry_ttl(seconds):
+    """Create or update a TTL index on telemetry.ts so MongoDB expires old data
+    itself. Kept in sync with the configured retention window. Best-effort."""
+    db = get_db()
+    seconds = int(seconds)
+    name = None
+    current = None
+    for n, spec in db.telemetry.index_information().items():
+        if list(spec.get("key", [])) == [("ts", ASCENDING)] and "expireAfterSeconds" in spec:
+            name, current = n, spec.get("expireAfterSeconds")
+            break
+    if name is None:
+        db.telemetry.create_index([("ts", ASCENDING)], expireAfterSeconds=seconds, name="ttl_ts")
+    elif current != seconds:
+        db.command("collMod", "telemetry",
+                   index={"name": name, "expireAfterSeconds": seconds})
+
+
 def get_settings():
     """Return the global settings document, falling back to defaults."""
     doc = get_db().settings.find_one({"_id": "global"})

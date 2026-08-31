@@ -61,6 +61,18 @@
   </div>
 </div>
 
+<div class="card">
+  <h2>your data</h2>
+  <div class="row">
+    <div>
+      <div>export everything Peek has stored: nodes, full telemetry history and settings.</div>
+      <div class="hint" style="margin-top:4px;">A single JSON file. The stored Resend key is redacted.</div>
+    </div>
+    <div class="spacer"></div>
+    <a href="{{ url_for('ui.export_data') }}" class="btn ghost" download>export all data</a>
+  </div>
+</div>
+
 <div class="card" id="alerts-card">
   <h2>alerts</h2>
   <label class="row" style="gap:10px;cursor:pointer;margin-bottom:16px;">
