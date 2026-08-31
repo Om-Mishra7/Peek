@@ -122,6 +122,7 @@ document.getElementById('save').addEventListener('click', async () => {
 
   $('al-test').addEventListener('click', async () => {
     const st = $('al-test-state');
+    st.style.color = '';
     st.textContent = 'sending...';
     try {
       await api('/api/ui/alerts/test', { method: 'POST', body: JSON.stringify({
@@ -129,10 +130,16 @@ document.getElementById('save').addEventListener('click', async () => {
         from_email: $('al-from').value.trim(),
         to_email: $('al-to').value.trim(),
       }) });
-      st.textContent = 'sent ✓';
+      st.style.color = 'var(--green)';
+      st.textContent = 'sent ✓ — check your inbox';
       toast('Test email sent');
-    } catch (e) { st.textContent = 'failed'; toast(e.message || 'Failed to send'); }
-    setTimeout(() => { st.textContent = ''; }, 4000);
+    } catch (e) {
+      // Keep the error visible; Resend rejections (e.g. unverified sender) are
+      // the usual cause and the user needs to read the full message.
+      st.style.color = 'var(--red)';
+      st.textContent = e.message || 'failed to send';
+      toast(e.message || 'Failed to send');
+    }
   });
 
   loadAlerts();
