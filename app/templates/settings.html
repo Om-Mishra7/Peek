@@ -118,6 +118,20 @@
     <span class="mono-muted" id="al-test-state"></span>
   </div>
 
+  <div class="row" style="margin:12px 0;gap:12px;flex-wrap:wrap;">
+    <label class="row" style="gap:8px;cursor:pointer;">
+      <input type="checkbox" id="al-recovery" style="width:auto;" />
+      <span>email when a metric recovers</span>
+    </label>
+    <div class="spacer"></div>
+    <span class="mono-muted" style="font-size:11px;">snooze all:</span>
+    <button class="ghost small" type="button" data-snooze="60">1h</button>
+    <button class="ghost small" type="button" data-snooze="240">4h</button>
+    <button class="ghost small" type="button" data-snooze="1440">24h</button>
+    <button class="ghost small" type="button" id="al-snooze-clear">clear</button>
+    <span class="mono-muted" id="al-snooze-state" style="font-size:11px;"></span>
+  </div>
+
   <div class="mono-muted" style="font-size:11px;margin:18px 0 8px;">
     per-node thresholds &mdash; a blank cell inherits the <strong>all nodes</strong> row;
     a blank default means no alert for that metric. temp needs a node reporting sensors.

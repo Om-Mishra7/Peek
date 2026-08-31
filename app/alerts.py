@@ -12,6 +12,7 @@ import json
 import secrets
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta
 
 from .config import Config
 from .util import now_utc, is_online, as_aware
@@ -155,16 +156,33 @@ def public_cfg(cfg):
     hint = None
     if key:
         hint = ("re_••••" + key[-4:]) if len(key) >= 4 else "key set"
+    snooze_until = cfg.get("snooze_until")
+    snoozed = _is_snoozed(cfg, now_utc())
     return {
         "enabled": bool(cfg.get("enabled")),
         "from_email": cfg.get("from_email") or "",
         "to_email": cfg.get("to_email") or "",
         "cooldown_min": int(cfg.get("cooldown_min") or 30),
+        "notify_recovery": bool(cfg.get("notify_recovery")),
+        "snooze_until": snooze_until,
+        "snoozed": snoozed,
         "key_set": bool(key),
         "key_hint": hint,
         "defaults": cfg.get("defaults") or {},
         "nodes": cfg.get("nodes") or {},
     }
+
+
+def _is_snoozed(cfg, now):
+    su = (cfg or {}).get("snooze_until")
+    if not su:
+        return False
+    try:
+        dt = datetime.fromisoformat(su)
+    except (TypeError, ValueError):
+        return False
+    dt = as_aware(dt)
+    return dt is not None and now < dt
 
 
 # --------------------------------------------------------------------------- email
@@ -283,8 +301,38 @@ def _render_email(breaches):
         "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>metric</th>"
         "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>current</th>"
         "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>threshold</th>"
-        "</tr></thead><tbody>%s</tbody></table>"
-    ) % "".join(rows)
+        "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+    return _email_shell(intro, table)
+
+
+def _render_recovery_email(recoveries):
+    rows = []
+    for srv, k, v, limit in recoveries:
+        name = srv.get("name") or srv.get("hostname") or srv.get("server_id")
+        rows.append(
+            "<tr>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;'>%s</td>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#374151;'>%s</td>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#059669;font-weight:700;'>%s</td>"
+            "<td style='padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#9ca3af;'>%s</td>"
+            "</tr>" % (name, _label(k), _fmt_val(k, v), "&le; " + _fmt_limit(k, limit))
+        )
+    n = len(recoveries)
+    intro = (
+        "<h1 style='margin:0 0 6px;font-size:18px;color:#111827;'>Recovered</h1>"
+        "<p style='color:#6b7280;margin:0 0 18px;font-size:13px;'>"
+        "%d metric%s dropped back below threshold.</p>"
+    ) % (n, "s" if n != 1 else "")
+    table = (
+        "<table style='width:100%;border-collapse:collapse;font-size:13px;'>"
+        "<thead><tr>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>node</th>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>metric</th>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>now</th>"
+        "<th style='text-align:left;padding:8px 12px;border-bottom:2px solid #e5e7eb;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:0.4px;'>threshold</th>"
+        "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
     return _email_shell(intro, table)
 
 
@@ -304,28 +352,26 @@ def _state_id(scope, server_id, metric):
     return "%s|%s|%s" % (scope or "_", server_id, metric)
 
 
-def _cooldown_ok(db, scope, server_id, metric, now, cooldown):
-    doc = db.alert_state.find_one({"_id": _state_id(scope, server_id, metric)})
-    if not doc:
-        return True
-    last = as_aware(doc.get("last_fired"))
+def _cooldown_elapsed(state, now, cooldown):
+    last = as_aware(state.get("last_fired")) if state else None
     if not last:
         return True
     return (now - last).total_seconds() >= cooldown
 
 
-def _stamp(db, scope, server_id, metric, now):
+def _set_state(db, scope, server_id, metric, now, active):
     db.alert_state.update_one(
         {"_id": _state_id(scope, server_id, metric)},
-        {"$set": {"last_fired": now}},
+        {"$set": {"last_fired": now, "active": bool(active)}},
         upsert=True,
     )
 
 
 # --------------------------------------------------------------------------- evaluate
 def evaluate(db, cfg, servers, interval, scope):
-    """Check each online node against its thresholds and email a digest of any
-    breaches that are out of their cooldown window. Best-effort; never raises."""
+    """Check each online node against its thresholds. Emails a digest of new/renewed
+    breaches, and (if enabled) a digest of metrics that recovered. Honours a global
+    snooze window. Best-effort; never raises."""
     cfg = cfg or {}
     if not cfg.get("enabled"):
         return
@@ -337,7 +383,10 @@ def evaluate(db, cfg, servers, interval, scope):
 
     cooldown = max(1, int(cfg.get("cooldown_min") or 30)) * 60
     now = now_utc()
+    snoozed = _is_snoozed(cfg, now)
+    notify_recovery = bool(cfg.get("notify_recovery"))
     breaches = []
+    recoveries = []
     for srv in servers:
         if not is_online(srv, interval):
             continue
@@ -352,14 +401,24 @@ def evaluate(db, cfg, servers, interval, scope):
             if v is None:
                 continue
             cmp_limit = limit * 1e6 if k in _RATE_KEYS else limit
-            if v > cmp_limit and _cooldown_ok(db, scope, sid, k, now, cooldown):
-                breaches.append((srv, k, v, limit))
+            state = db.alert_state.find_one({"_id": _state_id(scope, sid, k)})
+            active = bool(state and state.get("active"))
+            if v > cmp_limit:
+                if snoozed:
+                    continue
+                if (not active) or _cooldown_elapsed(state, now, cooldown):
+                    breaches.append((srv, k, v, limit))
+                    _set_state(db, scope, sid, k, now, True)
+            elif active:
+                # Recovered: clear the active flag regardless, notify if configured.
+                recoveries.append((srv, k, v, limit))
+                _set_state(db, scope, sid, k, now, False)
 
-    if not breaches:
-        return
-    subject = "Peek alert: %d threshold breach%s" % (
-        len(breaches), "es" if len(breaches) != 1 else "")
-    ok, _ = send_email(key, frm, to, subject, _render_email(breaches))
-    if ok:
-        for srv, k, _v, _l in breaches:
-            _stamp(db, scope, srv.get("server_id"), k, now)
+    if breaches:
+        subject = "Peek alert: %d threshold breach%s" % (
+            len(breaches), "es" if len(breaches) != 1 else "")
+        send_email(key, frm, to, subject, _render_email(breaches))
+    if recoveries and notify_recovery and not snoozed:
+        subject = "Peek recovered: %d metric%s back to normal" % (
+            len(recoveries), "s" if len(recoveries) != 1 else "")
+        send_email(key, frm, to, subject, _render_recovery_email(recoveries))

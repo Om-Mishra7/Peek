@@ -42,6 +42,19 @@ document.getElementById('save').addEventListener('click', async () => {
   ];
   let NODES = [];
   let cfg = { defaults: {}, nodes: {} };
+  let pendingSnooze = null, pendingSnoozeClear = false;
+
+  function applySnooze(s) {
+    const el = $('al-snooze-state');
+    if (!el) return;
+    if (s && s.snoozed && s.snooze_until) {
+      el.style.color = 'var(--amber)';
+      el.textContent = 'snoozed until ' + new Date(s.snooze_until).toLocaleString();
+    } else {
+      el.style.color = '';
+      el.textContent = 'not snoozed';
+    }
+  }
 
   function cell(sid, m, val) {
     const v = (val === undefined || val === null) ? '' : val;
@@ -76,15 +89,19 @@ document.getElementById('save').addEventListener('click', async () => {
       if (sid === '') defaults[metric] = num;
       else { (nodes[sid] = nodes[sid] || {})[metric] = num; }
     });
-    return {
+    const body = {
       enabled: $('al-enabled').checked,
       api_key: $('al-key').value.trim(),
       remove_key: $('al-remove-key').checked,
       from_email: $('al-from').value.trim(),
       to_email: $('al-to').value.trim(),
       cooldown_min: $('al-cooldown').value,
+      notify_recovery: $('al-recovery').checked,
       defaults, nodes,
     };
+    if (pendingSnoozeClear) body.snooze_clear = true;
+    else if (pendingSnooze) body.snooze_minutes = pendingSnooze;
+    return body;
   }
 
   function applyHint(s) {
@@ -104,20 +121,34 @@ document.getElementById('save').addEventListener('click', async () => {
     $('al-from').value = s.from_email || '';
     $('al-to').value = s.to_email || '';
     $('al-cooldown').value = s.cooldown_min || 30;
+    $('al-recovery').checked = !!s.notify_recovery;
     applyHint(s);
+    applySnooze(s);
     buildTable();
   }
 
-  $('al-save').addEventListener('click', async () => {
-    $('al-save-state').textContent = 'saving...';
+  async function doSave(label) {
+    $('al-save-state').textContent = label || 'saving...';
     try {
       const r = await api('/api/ui/alerts', { method: 'POST', body: JSON.stringify(collect()) });
       $('al-key').value = ''; $('al-remove-key').checked = false;
-      if (r) applyHint(r);
+      pendingSnooze = null; pendingSnoozeClear = false;
+      if (r) { applyHint(r); applySnooze(r); }
       $('al-save-state').textContent = 'saved';
       toast('Alerts saved');
       setTimeout(() => { $('al-save-state').textContent = ''; }, 2500);
     } catch (e) { $('al-save-state').textContent = ''; toast(e.message); }
+  }
+
+  $('al-save').addEventListener('click', () => doSave());
+
+  card.querySelectorAll('[data-snooze]').forEach(b => b.addEventListener('click', () => {
+    pendingSnooze = parseInt(b.getAttribute('data-snooze'), 10); pendingSnoozeClear = false;
+    doSave('snoozing...');
+  }));
+  $('al-snooze-clear').addEventListener('click', () => {
+    pendingSnoozeClear = true; pendingSnooze = null;
+    doSave('clearing...');
   });
 
   $('al-test').addEventListener('click', async () => {

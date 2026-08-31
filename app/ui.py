@@ -671,6 +671,15 @@ def alerts_save():
         cfg["cooldown_min"] = max(1, min(int(data.get("cooldown_min") or 30), 1440))
     except (TypeError, ValueError):
         cfg["cooldown_min"] = 30
+    cfg["notify_recovery"] = bool(data.get("notify_recovery"))
+    if data.get("snooze_clear"):
+        cfg["snooze_until"] = None
+    elif data.get("snooze_minutes"):
+        try:
+            mins = max(1, min(int(data["snooze_minutes"]), 60 * 24 * 7))
+            cfg["snooze_until"] = (now_utc() + timedelta(minutes=mins)).isoformat()
+        except (TypeError, ValueError):
+            pass
     cfg["defaults"] = alerts.clean_thresholds(data.get("defaults"))
     cfg["nodes"] = {
         sid: alerts.clean_thresholds(v)
