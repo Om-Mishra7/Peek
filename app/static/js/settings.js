@@ -28,4 +28,114 @@ document.getElementById('save').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 
+// ---- Alerts ---------------------------------------------------------------
+(function () {
+  const card = document.getElementById('alerts-card');
+  if (!card) return;
+  const $ = id => document.getElementById(id);
+  function e2(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  let METRICS = [
+    { key: 'cpu', label: 'cpu', unit: '%' }, { key: 'mem', label: 'memory', unit: '%' },
+    { key: 'disk', label: 'disk', unit: '%' }, { key: 'temp', label: 'temp', unit: '°C' },
+    { key: 'disk_io', label: 'disk i/o', unit: 'MB/s' }, { key: 'net', label: 'network', unit: 'MB/s' },
+  ];
+  let NODES = [];
+  let cfg = { defaults: {}, nodes: {} };
+
+  function cell(sid, m, val) {
+    const v = (val === undefined || val === null) ? '' : val;
+    return '<td><input type="number" min="0" step="any" class="al-in" ' +
+      'data-sid="' + e2(sid) + '" data-metric="' + m.key + '" value="' + e2(v) + '" ' +
+      'placeholder="' + (sid ? 'default' : 'off') + '" /></td>';
+  }
+
+  function buildTable() {
+    card.querySelector('#al-table thead').innerHTML = '<tr><th>node</th>' +
+      METRICS.map(m => '<th>' + e2(m.label) + ' <span class="al-unit">' + e2(m.unit) + '</span></th>').join('') + '</tr>';
+    let rows = '<tr class="al-default"><td><strong>all nodes</strong><div class="al-sub">default</div></td>' +
+      METRICS.map(m => cell('', m, (cfg.defaults || {})[m.key])).join('') + '</tr>';
+    rows += NODES.map(n => {
+      const o = (cfg.nodes || {})[n.server_id] || {};
+      return '<tr><td>' + e2(n.name) + '<div class="al-sub">' + e2(n.state) + '</div></td>' +
+        METRICS.map(m => cell(n.server_id, m, o[m.key])).join('') + '</tr>';
+    }).join('');
+    card.querySelector('#al-table tbody').innerHTML = rows ||
+      '<tr><td colspan="' + (METRICS.length + 1) + '" class="mono-muted" style="padding:12px;">No nodes yet.</td></tr>';
+  }
+
+  function collect() {
+    const defaults = {}, nodes = {};
+    card.querySelectorAll('.al-in').forEach(inp => {
+      const v = inp.value.trim();
+      if (v === '') return;
+      const num = parseFloat(v);
+      if (isNaN(num) || num < 0) return;
+      const sid = inp.getAttribute('data-sid');
+      const metric = inp.getAttribute('data-metric');
+      if (sid === '') defaults[metric] = num;
+      else { (nodes[sid] = nodes[sid] || {})[metric] = num; }
+    });
+    return {
+      enabled: $('al-enabled').checked,
+      api_key: $('al-key').value.trim(),
+      remove_key: $('al-remove-key').checked,
+      from_email: $('al-from').value.trim(),
+      to_email: $('al-to').value.trim(),
+      cooldown_min: $('al-cooldown').value,
+      defaults, nodes,
+    };
+  }
+
+  function applyHint(s) {
+    $('al-key-hint').textContent = s.key_set
+      ? ('stored: ' + (s.key_hint || 'key set') + ' — leave blank to keep')
+      : 'no key stored';
+  }
+
+  async function loadAlerts() {
+    let s;
+    try { s = await api('/api/ui/alerts'); } catch (e) { return; }
+    if (!s) return;
+    if (s.metrics && s.metrics.length) METRICS = s.metrics;
+    NODES = s.nodes_list || [];
+    cfg = { defaults: s.defaults || {}, nodes: s.nodes || {} };
+    $('al-enabled').checked = !!s.enabled;
+    $('al-from').value = s.from_email || '';
+    $('al-to').value = s.to_email || '';
+    $('al-cooldown').value = s.cooldown_min || 30;
+    applyHint(s);
+    buildTable();
+  }
+
+  $('al-save').addEventListener('click', async () => {
+    $('al-save-state').textContent = 'saving...';
+    try {
+      const r = await api('/api/ui/alerts', { method: 'POST', body: JSON.stringify(collect()) });
+      $('al-key').value = ''; $('al-remove-key').checked = false;
+      if (r) applyHint(r);
+      $('al-save-state').textContent = 'saved';
+      toast('Alerts saved');
+      setTimeout(() => { $('al-save-state').textContent = ''; }, 2500);
+    } catch (e) { $('al-save-state').textContent = ''; toast(e.message); }
+  });
+
+  $('al-test').addEventListener('click', async () => {
+    const st = $('al-test-state');
+    st.textContent = 'sending...';
+    try {
+      await api('/api/ui/alerts/test', { method: 'POST', body: JSON.stringify({
+        api_key: $('al-key').value.trim(),
+        from_email: $('al-from').value.trim(),
+        to_email: $('al-to').value.trim(),
+      }) });
+      st.textContent = 'sent ✓';
+      toast('Test email sent');
+    } catch (e) { st.textContent = 'failed'; toast(e.message || 'Failed to send'); }
+    setTimeout(() => { st.textContent = ''; }, 4000);
+  });
+
+  loadAlerts();
+})();
+
 load();

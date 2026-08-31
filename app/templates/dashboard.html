@@ -8,19 +8,35 @@
 
 <div class="stat-grid stats-fixed" id="stats"></div>
 
-<div class="row" style="margin:4px 0 12px;">
+<div class="toolbar" id="toolbar">
   <span class="sub mono-muted">fleet trends</span>
+  <div class="seg" id="view-seg">
+    <button data-view="aggregate" type="button">aggregate</button>
+    <button data-view="per-node" type="button">per-node</button>
+  </div>
   <div class="spacer"></div>
-  <label class="row" style="gap:6px;">
-    <span class="mono-muted" style="font-size:11px;">range</span>
-    <select id="ov-range" style="width:auto;">
-      <option value="60" selected>1h</option>
-      <option value="360">6h</option>
-      <option value="1440">24h</option>
-      <option value="10080">7d</option>
-    </select>
-  </label>
+  <input type="text" id="f-search" placeholder="search nodes..." autocomplete="off" style="width:150px;" />
+  <select id="f-state" style="width:auto;">
+    <option value="all">all states</option>
+    <option value="online">online</option>
+    <option value="warning">warning</option>
+    <option value="offline">offline</option>
+  </select>
+  <select id="f-sort" style="width:auto;">
+    <option value="default">sort: default</option>
+    <option value="cpu">sort: cpu</option>
+    <option value="mem">sort: mem</option>
+    <option value="name">sort: name</option>
+    <option value="state">sort: state</option>
+  </select>
+  <select id="ov-range" style="width:auto;">
+    <option value="60">1h</option>
+    <option value="360">6h</option>
+    <option value="1440">24h</option>
+    <option value="10080">7d</option>
+  </select>
 </div>
+<div class="node-legend" id="node-legend" style="display:none;"></div>
 
 <div class="card heartbeat">
   <div class="chart-head"><span class="c-title">fleet heartbeat<span class="info" title="Number of nodes reporting in each interval. A steady line means the fleet is healthy; dips mean nodes went quiet.">i</span></span><span class="c-cur" id="ov-hb-cur">-</span></div>
@@ -62,7 +78,7 @@
 </div>
 
 <div class="page-head" style="margin-top:8px;">
-  <h1 style="font-size:13px;">nodes</h1>
+  <h1 style="font-size:13px;">nodes <span class="mono-muted" id="node-count" style="font-weight:400;"></span></h1>
   <span class="sub"><a href="{{ url_for('ui.tokens') }}">+ add a node</a></span>
 </div>
 <div id="node-grid" class="node-grid"></div>

@@ -21,6 +21,13 @@ class Config:
     # Utilisation percentage at or above which a node enters a warning state.
     WARN_THRESHOLD = 95
 
+    # How often (seconds) the background worker evaluates alert thresholds.
+    ALERT_INTERVAL = int(os.environ.get("PEEK_ALERT_INTERVAL", "60"))
+
+    # External base URL of this deployment (e.g. https://peek.example.com). Used
+    # to embed the logo in alert emails. Leave empty to fall back to a wordmark.
+    PUBLIC_URL = os.environ.get("PEEK_PUBLIC_URL", "").rstrip("/")
+
     # Anonymous usage reporting (phone-home). This can be turned off in the UI.
     # When enabled, the deployment periodically reports only aggregate counts
     # (a random instance id, servers managed, cumulative installs, version) so

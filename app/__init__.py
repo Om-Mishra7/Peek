@@ -73,6 +73,24 @@ def _usage_worker():
         time.sleep(interval)
 
 
+def _alert_worker():
+    """Background loop that evaluates per-node alert thresholds and emails breaches."""
+    from .alerts import evaluate
+
+    time.sleep(20)  # let the app settle before the first evaluation
+    while True:
+        try:
+            settings = get_settings()
+            cfg = (settings or {}).get("alerts") or {}
+            if cfg.get("enabled"):
+                db = get_db()
+                interval = int(settings.get("interval", Config.DEFAULT_INTERVAL))
+                evaluate(db, cfg, db.servers.find({}), interval, None)
+        except Exception:
+            pass
+        time.sleep(Config.ALERT_INTERVAL)
+
+
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -98,5 +116,7 @@ def create_app():
 
     dedup = threading.Thread(target=_dedup_worker, daemon=True)
     dedup.start()
+
+    threading.Thread(target=_alert_worker, daemon=True).start()
 
     return app

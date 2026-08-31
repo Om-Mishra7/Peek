@@ -17,6 +17,7 @@ from flask import (
 from .config import Config
 from .cache import cache_get, cache_set
 from .db import get_db, get_settings
+from . import alerts
 from .util import (
     now_utc,
     gen_token,
@@ -262,6 +263,70 @@ def overview_history():
     since = now_utc() - timedelta(minutes=minutes)
     data = _cached_aggregate(db, {"ts": {"$gte": since}}, minutes, "global:%d" % minutes)
     return jsonify({"history": data})
+
+
+def _aggregate_history_by_node(db, match, minutes):
+    """Bucket telemetry into one time series per node for the dashboard graphs."""
+    bin_min = max(1, round(minutes / 90))
+    pipeline = [
+        {"$match": match},
+        {"$group": {
+            "_id": {"b": {"$dateTrunc": {"date": "$ts", "unit": "minute", "binSize": bin_min}},
+                    "s": "$server_id"},
+            "cpu": {"$avg": "$cpu_percent"}, "mem": {"$avg": "$mem_percent"},
+            "disk": {"$avg": "$disk_percent"}, "load": {"$avg": "$load1"},
+            "nin": {"$avg": "$net_recv_rate"}, "nout": {"$avg": "$net_sent_rate"},
+            "dr": {"$avg": "$disk_read_rate"}, "dw": {"$avg": "$disk_write_rate"},
+        }},
+        {"$sort": {"_id.b": 1}},
+        {"$group": {
+            "_id": "$_id.s",
+            "points": {"$push": {
+                "ts": "$_id.b", "cpu": "$cpu", "mem": "$mem", "disk": "$disk",
+                "load": "$load", "nin": "$nin", "nout": "$nout", "dr": "$dr", "dw": "$dw",
+            }},
+        }},
+    ]
+    series = []
+    for r in db.telemetry.aggregate(pipeline):
+        pts = []
+        for p in r.get("points") or []:
+            pts.append({
+                "ts": as_aware(p["ts"]).isoformat() if p.get("ts") else None,
+                "cpu": round(p.get("cpu") or 0, 1),
+                "mem": round(p.get("mem") or 0, 1),
+                "disk": round(p.get("disk") or 0, 1),
+                "load": round(p.get("load") or 0, 2),
+                "net_in": p.get("nin") or 0,
+                "net_out": p.get("nout") or 0,
+                "disk_read": p.get("dr") or 0,
+                "disk_write": p.get("dw") or 0,
+            })
+        series.append({"server_id": r["_id"], "points": pts})
+    return series
+
+
+@ui_bp.route("/api/ui/overview/history_by_node")
+@login_required
+def overview_history_by_node():
+    db = get_db()
+    minutes = int(request.args.get("minutes", 60))
+    minutes = max(15, min(minutes, 60 * 24 * 30))
+    since = now_utc() - timedelta(minutes=minutes)
+    ckey = "peek:aggnode:global:%d" % minutes
+    series = cache_get(ckey)
+    if series is None:
+        series = _aggregate_history_by_node(db, {"ts": {"$gte": since}}, minutes)
+        bin_min = max(1, round(minutes / 90))
+        cache_set(ckey, series, max(20, min(bin_min * 60 * 0.8, 1800)))
+    names = {}
+    for s in db.servers.find({}, {"server_id": 1, "name": 1, "hostname": 1}):
+        names[s["server_id"]] = s.get("name") or s.get("hostname") or s["server_id"]
+    for s in series:
+        s["name"] = names.get(s["server_id"], s["server_id"])
+    series = [s for s in series if s["server_id"] in names]
+    series.sort(key=lambda s: str(s["name"]).lower())
+    return jsonify({"series": series})
 
 
 @ui_bp.route("/api/ui/nodes/<server_id>")
@@ -559,3 +624,78 @@ def update_settings():
     if update:
         get_db().settings.update_one({"_id": "global"}, {"$set": update}, upsert=True)
     return jsonify({"ok": True, **update})
+
+
+# ------------------------------------------------------------------------- alerts
+def _alerts_cfg():
+    return (get_settings() or {}).get("alerts") or {}
+
+
+def _save_alerts_cfg(cfg):
+    get_db().settings.update_one({"_id": "global"}, {"$set": {"alerts": cfg}}, upsert=True)
+
+
+@ui_bp.route("/api/ui/alerts")
+@login_required
+def alerts_get():
+    db = get_db()
+    interval = int(get_settings().get("interval", Config.DEFAULT_INTERVAL))
+    nodes = []
+    for s in db.servers.find({}, {"server_id": 1, "name": 1, "hostname": 1,
+                                  "last_seen": 1, "latest.cpu_percent": 1,
+                                  "latest.mem_percent": 1}):
+        nodes.append({
+            "server_id": s["server_id"],
+            "name": s.get("name") or s.get("hostname") or s["server_id"],
+            "state": node_state(s, interval),
+        })
+    nodes.sort(key=lambda n: str(n["name"]).lower())
+    out = alerts.public_cfg(_alerts_cfg())
+    out["metrics"] = alerts.METRICS_PUBLIC
+    out["nodes_list"] = nodes
+    return jsonify(out)
+
+
+@ui_bp.route("/api/ui/alerts", methods=["POST"])
+@login_required
+def alerts_save():
+    data = request.get_json(silent=True) or {}
+    cfg = _alerts_cfg()
+    cfg["enabled"] = bool(data.get("enabled"))
+    cfg["from_email"] = (data.get("from_email") or "").strip()[:200]
+    cfg["to_email"] = (data.get("to_email") or "").strip()[:200]
+    try:
+        cfg["cooldown_min"] = max(1, min(int(data.get("cooldown_min") or 30), 1440))
+    except (TypeError, ValueError):
+        cfg["cooldown_min"] = 30
+    cfg["defaults"] = alerts.clean_thresholds(data.get("defaults"))
+    cfg["nodes"] = {
+        sid: alerts.clean_thresholds(v)
+        for sid, v in (data.get("nodes") or {}).items()
+        if isinstance(v, dict)
+    }
+    if data.get("remove_key"):
+        cfg["api_key_enc"] = None
+    elif (data.get("api_key") or "").strip():
+        cfg["api_key_enc"] = alerts.encrypt_secret(data["api_key"].strip())
+    _save_alerts_cfg(cfg)
+    out = alerts.public_cfg(cfg)
+    return jsonify({"ok": True, **out})
+
+
+@ui_bp.route("/api/ui/alerts/test", methods=["POST"])
+@login_required
+def alerts_test():
+    data = request.get_json(silent=True) or {}
+    cfg = _alerts_cfg()
+    key = (data.get("api_key") or "").strip() or alerts.decrypt_secret(cfg.get("api_key_enc"))
+    frm = (data.get("from_email") or cfg.get("from_email") or "").strip()
+    to = (data.get("to_email") or cfg.get("to_email") or "").strip()
+    if not key:
+        return jsonify({"ok": False, "error": "No Resend API key set."}), 400
+    if not frm or not to:
+        return jsonify({"ok": False, "error": "Set both a from and a recipient email."}), 400
+    ok, msg = alerts.send_email(key, frm, to, "Peek test alert", alerts.test_email_html())
+    if ok:
+        return jsonify({"ok": True})
+    return jsonify({"ok": False, "error": msg}), 502

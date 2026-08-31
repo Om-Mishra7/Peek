@@ -308,6 +308,41 @@ canvas.chart { width: 100%; height: 120px; display: block; }
 .warn-text { color: var(--red); }
 .mono-muted { color: var(--muted); }
 
+/* Dashboard toolbar / filters */
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
+.seg button {
+  background: transparent; border: none; color: var(--muted); padding: 5px 12px;
+  font-family: var(--mono); font-size: 11px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button:hover { color: var(--fg); }
+.seg button.active { background: var(--panel-2); color: var(--fg-strong); }
+
+/* Per-node chart legend */
+.node-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.legend-chip {
+  display: inline-flex; align-items: center; gap: 6px; background: var(--panel);
+  border: 1px solid var(--border); color: var(--fg); border-radius: 12px;
+  padding: 3px 10px; font-family: var(--mono); font-size: 11px; cursor: pointer;
+}
+.legend-chip:hover { border-color: var(--border-strong); }
+.legend-chip.off { opacity: 0.4; text-decoration: line-through; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+/* Alerts threshold table */
+.al-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 640px; }
+.al-table th {
+  text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px;
+  border-bottom: 1px solid var(--border); text-transform: uppercase;
+  font-size: 10px; letter-spacing: 0.4px; white-space: nowrap;
+}
+.al-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.al-table tr.al-default td { background: var(--panel-2); }
+.al-table .al-sub { color: var(--muted-2); font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+.al-table .al-unit { color: var(--muted-2); text-transform: none; font-size: 9px; }
+.al-table input.al-in { width: 72px; padding: 5px 6px; font-size: 12px; }
+
 /* Login */
 .login-wrap { max-width: 340px; margin: 12vh auto; }
 .toast {
