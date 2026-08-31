@@ -61,7 +61,7 @@ const LS_KEY = 'peek.dash.filters';
 function loadFilters() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } }
 const filters = Object.assign(
   { range: 60, view: 'aggregate', state: 'all', q: '', sort: 'default', hidden: [],
-    refresh: 3000, density: false },
+    refresh: 3000, density: false, layout: null },
   loadFilters());
 function saveFilters() { try { localStorage.setItem(LS_KEY, JSON.stringify(filters)); } catch (e) {} }
 
@@ -392,12 +392,109 @@ function initChartExports() {
   });
 }
 
+// ---- Editable dashboard layout -------------------------------------------
+const DEFAULT_CARDS = ['hb', 'cpu', 'mem', 'net', 'diskio', 'disk', 'load'];
+let layout = (filters.layout && Array.isArray(filters.layout.order))
+  ? { order: filters.layout.order.slice(), hidden: (filters.layout.hidden || []).slice() }
+  : { order: DEFAULT_CARDS.slice(), hidden: [] };
+
+function saveLayout() { filters.layout = layout; saveFilters(); }
+
+function cardMap() {
+  const grid = document.getElementById('chart-grid');
+  const m = {};
+  if (grid) grid.querySelectorAll('.chart-card').forEach(c => { m[c.dataset.card] = c; });
+  return m;
+}
+
+function applyLayout() {
+  const grid = document.getElementById('chart-grid');
+  if (!grid) return;
+  const cards = cardMap();
+  const order = (layout.order || DEFAULT_CARDS).filter(k => cards[k]);
+  DEFAULT_CARDS.forEach(k => { if (order.indexOf(k) < 0 && cards[k]) order.push(k); });
+  order.forEach(k => grid.appendChild(cards[k]));
+  const hidden = new Set(layout.hidden || []);
+  DEFAULT_CARDS.forEach(k => {
+    const c = cards[k];
+    if (!c) return;
+    c.classList.toggle('hidden-card', hidden.has(k));
+    const vb = c.querySelector('[data-vis]');
+    if (vb) vb.textContent = hidden.has(k) ? 'show' : 'hide';
+  });
+}
+
+function currentOrder() {
+  const grid = document.getElementById('chart-grid');
+  return grid ? Array.prototype.map.call(grid.querySelectorAll('.chart-card'), c => c.dataset.card) : [];
+}
+
+function moveCard(k, dir) {
+  const ord = currentOrder();
+  const i = ord.indexOf(k);
+  if (i < 0) return;
+  const j = dir === 'up' ? i - 1 : i + 1;
+  if (j < 0 || j >= ord.length) return;
+  ord.splice(i, 1); ord.splice(j, 0, k);
+  layout.order = ord; saveLayout(); applyLayout(); refreshCharts();
+}
+
+function toggleHide(k) {
+  const h = new Set(layout.hidden || []);
+  if (h.has(k)) h.delete(k); else h.add(k);
+  layout.hidden = Array.from(h); saveLayout(); applyLayout(); refreshCharts();
+}
+
+function setEditing(on) {
+  const grid = document.getElementById('chart-grid');
+  if (!grid) return;
+  grid.classList.toggle('editing', on);
+  const et = document.getElementById('edit-toggle');
+  const er = document.getElementById('edit-reset');
+  if (et) { et.classList.toggle('active', on); et.textContent = on ? 'done' : 'edit'; }
+  if (er) er.style.display = on ? '' : 'none';
+  applyLayout(); refreshCharts();
+}
+
+function initEditor() {
+  const grid = document.getElementById('chart-grid');
+  if (!grid) return;
+  grid.querySelectorAll('.chart-card').forEach(card => {
+    if (card.querySelector('.card-edit')) return;
+    const bar = document.createElement('div');
+    bar.className = 'card-edit';
+    bar.innerHTML =
+      '<button type="button" data-mv="up" title="Move up">↑</button>' +
+      '<button type="button" data-mv="down" title="Move down">↓</button>' +
+      '<button type="button" data-vis title="Hide / show">hide</button>';
+    card.appendChild(bar);
+  });
+  grid.addEventListener('click', e => {
+    if (!grid.classList.contains('editing')) return;
+    const card = e.target.closest('.chart-card');
+    if (!card) return;
+    const k = card.dataset.card;
+    const mv = e.target.closest('[data-mv]');
+    if (mv) { moveCard(k, mv.getAttribute('data-mv')); return; }
+    if (e.target.closest('[data-vis]')) { toggleHide(k); }
+  });
+  const et = document.getElementById('edit-toggle');
+  if (et) et.addEventListener('click', () => setEditing(!grid.classList.contains('editing')));
+  const er = document.getElementById('edit-reset');
+  if (er) er.addEventListener('click', () => {
+    layout = { order: DEFAULT_CARDS.slice(), hidden: [] };
+    saveLayout(); applyLayout(); refreshCharts();
+  });
+}
+
 window.addEventListener('resize', refreshCharts);
 window.__onVisible = function () { refresh(); refreshCharts(); };
 
 initToolbar();
 initChartExports();
+initEditor();
 applyDensity();
+applyLayout();
 refresh();
 refreshCharts();
 applyTimers();

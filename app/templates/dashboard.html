@@ -42,43 +42,40 @@
     <option value="0">paused</option>
   </select>
   <button class="ghost small" id="density-toggle" type="button" title="toggle compact density">compact</button>
+  <button class="ghost small" id="edit-toggle" type="button" title="edit dashboard layout">edit</button>
+  <button class="ghost small" id="edit-reset" type="button" title="restore default layout" style="display:none;">reset</button>
 </div>
 <div class="node-legend" id="node-legend" style="display:none;"></div>
 
-<div class="card heartbeat">
-  <div class="chart-head"><span class="c-title">fleet heartbeat<span class="info" title="Number of nodes reporting in each interval. A steady line means the fleet is healthy; dips mean nodes went quiet.">i</span></span><span class="c-cur" id="ov-hb-cur">-</span></div>
-  <div class="chart-wrap"><canvas class="chart" id="ov-hb"></canvas></div>
-  <div class="hint">nodes reporting per interval</div>
-</div>
-
-<div class="grid-2">
-  <div class="card">
+<div class="chart-grid" id="chart-grid">
+  <div class="card chart-card heartbeat span-2" data-card="hb">
+    <div class="chart-head"><span class="c-title">fleet heartbeat<span class="info" title="Number of nodes reporting in each interval. A steady line means the fleet is healthy; dips mean nodes went quiet.">i</span></span><span class="c-cur" id="ov-hb-cur">-</span></div>
+    <div class="chart-wrap"><canvas class="chart" id="ov-hb"></canvas></div>
+    <div class="hint">nodes reporting per interval</div>
+  </div>
+  <div class="card chart-card" data-card="cpu">
     <div class="chart-head"><span class="c-title">avg cpu %<span class="info" title="Average CPU utilisation across all online nodes over time.">i</span></span><span class="c-cur" id="ov-cpu-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-cpu"></canvas></div>
   </div>
-  <div class="card">
+  <div class="card chart-card" data-card="mem">
     <div class="chart-head"><span class="c-title">avg memory %<span class="info" title="Average memory utilisation across all online nodes over time.">i</span></span><span class="c-cur" id="ov-mem-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-mem"></canvas></div>
   </div>
-</div>
-<div class="grid-2">
-  <div class="card">
+  <div class="card chart-card" data-card="net">
     <div class="chart-head"><span class="c-title">total network<span class="info" title="Combined network throughput across the fleet. Green in, blue out.">i</span></span><span class="c-cur" id="ov-net-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-net"></canvas></div>
     <div class="hint">green: in &middot; blue: out</div>
   </div>
-  <div class="card">
+  <div class="card chart-card" data-card="diskio">
     <div class="chart-head"><span class="c-title">total disk i/o<span class="info" title="Combined disk read and write throughput across the fleet. Green read, blue write.">i</span></span><span class="c-cur" id="ov-diskio-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-diskio"></canvas></div>
     <div class="hint">green: read &middot; blue: write</div>
   </div>
-</div>
-<div class="grid-2">
-  <div class="card">
+  <div class="card chart-card" data-card="disk">
     <div class="chart-head"><span class="c-title">avg disk %<span class="info" title="Average disk-space utilisation across all nodes over time.">i</span></span><span class="c-cur" id="ov-disk-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-disk"></canvas></div>
   </div>
-  <div class="card">
+  <div class="card chart-card" data-card="load">
     <div class="chart-head"><span class="c-title">fleet load average<span class="info" title="Average 1-minute load average across all nodes. High relative to core counts means hosts are busy.">i</span></span><span class="c-cur" id="ov-load-cur">-</span></div>
     <div class="chart-wrap"><canvas class="chart" id="ov-load"></canvas></div>
   </div>

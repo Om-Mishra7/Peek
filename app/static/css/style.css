@@ -361,6 +361,20 @@ body.compact .stat-grid { gap: 10px; }
 body.compact .node-grid { gap: 8px; }
 body.compact .stat { padding: 12px; }
 
+/* Editable chart grid */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart-grid .span-2 { grid-column: 1 / -1; }
+.chart-card { position: relative; }
+.card-edit { position: absolute; top: 8px; right: 10px; display: none; gap: 4px; z-index: 3; }
+.chart-grid.editing .card-edit { display: inline-flex; }
+.chart-grid.editing .chart-card { outline: 1px dashed var(--border-strong); outline-offset: -1px; cursor: default; }
+.chart-grid.editing .chart-actions { display: none; }
+.chart-grid:not(.editing) .chart-card.hidden-card { display: none; }
+.chart-grid.editing .chart-card.hidden-card { opacity: 0.4; }
+.card-edit button { padding: 2px 7px; font-size: 10px; line-height: 1.4; background: var(--panel); }
+#edit-toggle.active { border-color: #3a3a3a; color: var(--fg-strong); background: var(--panel-2); }
+@media (max-width: 720px) { .chart-grid { grid-template-columns: 1fr; } }
+
 /* Login */
 .login-wrap { max-width: 340px; margin: 12vh auto; }
 .toast {
