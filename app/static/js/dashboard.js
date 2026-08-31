@@ -60,7 +60,8 @@ async function renameNode(id, current) {
 const LS_KEY = 'peek.dash.filters';
 function loadFilters() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } }
 const filters = Object.assign(
-  { range: 60, view: 'aggregate', state: 'all', q: '', sort: 'default', hidden: [] },
+  { range: 60, view: 'aggregate', state: 'all', q: '', sort: 'default', hidden: [],
+    refresh: 3000, density: false },
   loadFilters());
 function saveFilters() { try { localStorage.setItem(LS_KEY, JSON.stringify(filters)); } catch (e) {} }
 
@@ -286,13 +287,117 @@ function initToolbar() {
       refreshCharts();
     });
   }
+  const refreshSel = document.getElementById('ov-refresh');
+  if (refreshSel) {
+    refreshSel.value = String(filters.refresh);
+    refreshSel.addEventListener('change', e => {
+      filters.refresh = parseInt(e.target.value, 10) || 0; saveFilters();
+      applyTimers();
+      if (filters.refresh > 0) { refresh(); refreshCharts(); }
+    });
+  }
+  const density = document.getElementById('density-toggle');
+  if (density) {
+    density.classList.toggle('active', !!filters.density);
+    density.addEventListener('click', () => {
+      filters.density = !filters.density; saveFilters();
+      density.classList.toggle('active', filters.density);
+      applyDensity();
+      refreshCharts();
+    });
+  }
+}
+
+// ---- Density + refresh interval -------------------------------------------
+function applyDensity() { document.body.classList.toggle('compact', !!filters.density); }
+
+let _dataTimer = null, _chartTimer = null;
+function applyTimers() {
+  if (_dataTimer) clearInterval(_dataTimer);
+  if (_chartTimer) clearInterval(_chartTimer);
+  _dataTimer = _chartTimer = null;
+  const ms = filters.refresh | 0;
+  if (ms > 0) {
+    _dataTimer = setInterval(refresh, ms);
+    _chartTimer = setInterval(refreshCharts, Math.max(ms, 15000));
+  }
+}
+
+// ---- Per-graph CSV / PNG export -------------------------------------------
+const CHART_IDS = ['ov-hb', 'ov-cpu', 'ov-mem', 'ov-net', 'ov-diskio', 'ov-disk', 'ov-load'];
+
+function _download(name, data, mime) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvFromCanvas(canvas) {
+  const m = canvas && canvas._chart;
+  if (!m || !m.series.length) return '';
+  const labels = m.series.map((s, i) => (s.label || ('series' + i)));
+  const tsset = new Set();
+  m.series.forEach(s => s.points.forEach(p => tsset.add(p.ts)));
+  const ts = Array.from(tsset).sort((a, b) => a - b);
+  const maps = m.series.map(s => { const mp = new Map(); s.points.forEach(p => mp.set(p.ts, p.v)); return mp; });
+  let out = 'time,' + labels.map(l => '"' + String(l).replace(/"/g, '""') + '"').join(',') + '\n';
+  ts.forEach(t => {
+    const row = [new Date(t).toISOString()];
+    maps.forEach(mp => row.push(mp.has(t) ? mp.get(t) : ''));
+    out += row.join(',') + '\n';
+  });
+  return out;
+}
+
+function exportCanvasCSV(id) {
+  const csv = csvFromCanvas(document.getElementById(id));
+  if (!csv) { toast('No data yet'); return; }
+  _download('peek-' + id + '-' + ovRange + 'm.csv', csv, 'text/csv');
+}
+
+function exportCanvasPNG(id) {
+  const c = document.getElementById(id);
+  if (!c || !c._chart) { toast('No data yet'); return; }
+  // Composite onto an opaque background so the PNG is readable anywhere.
+  const out = document.createElement('canvas');
+  out.width = c.width; out.height = c.height;
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#000';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(c, 0, 0);
+  out.toBlob(b => { if (b) _download('peek-' + id + '.png', b); });
+}
+
+function initChartExports() {
+  CHART_IDS.forEach(id => {
+    const c = document.getElementById(id);
+    if (!c) return;
+    const card = c.closest('.card');
+    if (!card || card.querySelector('.chart-actions')) return;
+    card.classList.add('has-actions');
+    const box = document.createElement('span');
+    box.className = 'chart-actions';
+    box.innerHTML =
+      '<button class="ghost small" type="button" title="Download CSV" data-csv="' + id + '">csv</button>' +
+      '<button class="ghost small" type="button" title="Download PNG" data-png="' + id + '">png</button>';
+    card.appendChild(box);
+  });
+  document.addEventListener('click', e => {
+    const cb = e.target.closest && e.target.closest('[data-csv]');
+    if (cb) { exportCanvasCSV(cb.getAttribute('data-csv')); return; }
+    const pb = e.target.closest && e.target.closest('[data-png]');
+    if (pb) { exportCanvasPNG(pb.getAttribute('data-png')); }
+  });
 }
 
 window.addEventListener('resize', refreshCharts);
 window.__onVisible = function () { refresh(); refreshCharts(); };
 
 initToolbar();
+initChartExports();
+applyDensity();
 refresh();
 refreshCharts();
-setInterval(refresh, 3000);
-setInterval(refreshCharts, 15000);
+applyTimers();
